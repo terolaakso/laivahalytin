@@ -1,0 +1,48 @@
+<resources>
+    <string name="app_name">Laivahälytin</string>
+    
+    <!-- Navigation -->
+    <string name="nav_ports">Satamat</string>
+    <string name="nav_alerts">Hälytykset</string>
+    <string name="nav_settings">Asetukset</string>
+    
+    <!-- Port selection -->
+    <string name="port_selection_title">Valitse satamat</string>
+    <string name="refresh_ports">Päivitä satamat</string>
+    <string name="no_ports_selected">Ei valittuja satamia</string>
+    <string name="loading_ports">Ladataan satamia...</string>
+    <string name="error_loading_ports">Virhe ladattaessa satamia</string>
+    <string name="select_country">Valitse maa</string>
+    <string name="port_checkbox_hint">Ruksi = satamassa on aktiivisia hälytyksiä</string>
+    
+    <!-- Port settings -->
+    <string name="port_settings_title">Sataman asetukset</string>
+    <string name="arrival_alerts">Saapumishälytykset</string>
+    <string name="departure_alerts">Lähtöhälytykset</string>
+    <string name="time_before_arrival">Aika ennen saapumista</string>
+    <string name="time_before_departure">Aika ennen lähtöä</string>
+    <string name="departure_time_explanation">Negatiiviset arvot = ennen lähtöä, positiiviset = lähdön jälkeen</string>
+    <string name="departure_time_examples">Esim: -30 min = 30 min ennen lähtöä, +15 min = 15 min lähdön jälkeen</string>
+    <string name="distance_threshold">Etäisyysraja (km)</string>
+    <string name="hours">tuntia</string>
+    <string name="minutes">minuuttia</string>
+    
+    <!-- Alerts -->
+    <string name="alert_history_title">Hälytysten historia</string>
+    <string name="no_alerts">Ei hälytyksiä</string>
+    <string name="ship_arriving">%s saapumassa</string>
+    <string name="ship_departing">%s lähtöässä</string>
+    <string name="estimated_time">Arvioitu aika: %s</string>
+    
+    <!-- Notifications -->
+    <string name="notification_title_arrival">Laiva saapumassa</string>
+    <string name="notification_title_departure">Laiva lähtöässä</string>
+    <string name="notification_content" formatted="false">%s - %s</string>
+    
+    <!-- Common -->
+    <string name="save">Tallenna</string>
+    <string name="cancel">Peruuta</string>
+    <string name="ok">OK</string>
+    <string name="error">Virhe</string>
+    <string name="retry">Yritä uudelleen</string>
+</resources>
