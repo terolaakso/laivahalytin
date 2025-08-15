@@ -5,6 +5,7 @@ import android.util.Log
 import fi.pp.tee.laivahalytin.data.database.AlertHistoryDao
 import fi.pp.tee.laivahalytin.data.database.AppSettingsDao
 import fi.pp.tee.laivahalytin.data.database.PortCallDao
+import fi.pp.tee.laivahalytin.data.database.PortDao
 import fi.pp.tee.laivahalytin.data.database.PortSettingsDao
 import fi.pp.tee.laivahalytin.data.database.ShipInRadiusDao
 import fi.pp.tee.laivahalytin.data.database.ShipLocationDao
@@ -32,10 +33,11 @@ class AlertService(
     private val alertHistoryDao: AlertHistoryDao,
     private val appSettingsDao: AppSettingsDao,
     shipLocationDao: ShipLocationDao,
-    private val shipInRadiusDao: ShipInRadiusDao
+    private val shipInRadiusDao: ShipInRadiusDao,
+    private val portDao: PortDao
 ) {
 
-    private val notificationService = NotificationService(context)
+    private val notificationService = NotificationService(context, portDao)
     private val locationService = LocationService(context)
     private val shipRepository = ShipRepository(shipLocationDao, apiService)
 
@@ -56,6 +58,19 @@ class AlertService(
                 formatter.format(fromTime),
                 formatter.format(toTime)
             )
+        }
+    }
+
+    /**
+     * Resolve port name from port ID, falling back to port ID if not found
+     */
+    private suspend fun resolvePortName(portId: String): String {
+        return try {
+            val port = portDao.getPort(portId)
+            port?.name ?: portId
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to resolve port name for $portId: ${e.message}")
+            portId
         }
     }
 
@@ -565,9 +580,12 @@ class AlertService(
                 } km with port call context"
             )
 
-            // Create notification using the port call information
+            // Resolve port name from port ID
+            val portName = resolvePortName(portCall.portId)
+
+            // Create notification using the port call information with actual port name
             val alertPortCall = portCall.copy(
-                portAreaName = "${portCall.portAreaName ?: portCall.portId} - Etäisyys sijaintiisi ${
+                portAreaName = "${portCall.portAreaName ?: portName} - Etäisyys sijaintiisi ${
                     String.format(
                         Locale.getDefault(),
                         "%.1f",

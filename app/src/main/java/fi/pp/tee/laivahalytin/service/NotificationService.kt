@@ -4,16 +4,37 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import fi.pp.tee.laivahalytin.LaivahalytinApplication
 import fi.pp.tee.laivahalytin.R
+import fi.pp.tee.laivahalytin.data.database.PortDao
 import fi.pp.tee.laivahalytin.data.model.PortCall
 import fi.pp.tee.laivahalytin.ui.MainActivity
+import kotlinx.coroutines.runBlocking
 
-class NotificationService(private val context: Context) {
+class NotificationService(
+    private val context: Context,
+    private val portDao: PortDao
+) {
 
     private val notificationManager =
         context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+    /**
+     * Resolve port name from port ID, falling back to port ID if not found
+     */
+    private fun resolvePortName(portId: String): String {
+        return try {
+            runBlocking {
+                val port = portDao.getPort(portId)
+                port?.name ?: portId
+            }
+        } catch (e: Exception) {
+            Log.w("NotificationService", "Failed to resolve port name for $portId: ${e.message}")
+            portId
+        }
+    }
 
     fun showShipAlert(portCall: PortCall) {
         val intent = Intent(context, MainActivity::class.java).apply {
@@ -34,9 +55,12 @@ class NotificationService(private val context: Context) {
         val title = "Laiva $eventString"
 
         val portAreaInfo = portCall.portAreaName?.let { " $it" } ?: ""
+        
+        // Resolve actual port name from port ID
+        val portName = resolvePortName(portCall.portId)
 
         val content =
-            "${portCall.shipName} $eventString ${portCall.portId}$portAreaInfo"
+            "${portCall.shipName} $eventString $portName$portAreaInfo"
 
         val bigTextStyle = NotificationCompat.BigTextStyle()
             .bigText(content)
