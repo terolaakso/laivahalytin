@@ -34,7 +34,7 @@ class AppSettingsViewModel(application: Application) : AndroidViewModel(applicat
                     settings = AppSettings()
                     appSettingsDao.insertAppSettings(settings)
                 }
-                _currentSettings.value = settings
+                _currentSettings.value = settings!!
             } catch (e: Exception) {
                 // If there's an error, use default settings
                 _currentSettings.value = AppSettings()

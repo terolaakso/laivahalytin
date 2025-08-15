@@ -3,7 +3,7 @@
     
     <!-- Navigation -->
     <string name="nav_ports">Satamat</string>
-    <string name="nav_alerts">Hälytykset</string>
+    <string name="nav_ships">Laivalista</string>
     <string name="nav_settings">Asetukset</string>
     
     <!-- Port selection -->
@@ -27,9 +27,9 @@
     <string name="hours">tuntia</string>
     <string name="minutes">minuuttia</string>
     
-    <!-- Alerts -->
-    <string name="alert_history_title">Hälytysten historia</string>
-    <string name="no_alerts">Ei hälytyksiä</string>
+    <!-- Ships -->
+    <string name="ship_list_title">Laivalista</string>
+    <string name="no_ships">Ei laivatietoja</string>
     <string name="ship_arriving">%s saapumassa</string>
     <string name="ship_departing">%s lähtöässä</string>
     <string name="estimated_time">Arvioitu aika: %s</string>

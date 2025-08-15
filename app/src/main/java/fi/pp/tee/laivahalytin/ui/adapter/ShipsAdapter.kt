@@ -16,26 +16,26 @@ import java.util.Locale
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.DurationUnit
 
-class AlertsAdapter :
-    ListAdapter<AlertDisplayItem, AlertsAdapter.AlertViewHolder>(AlertDiffCallback()) {
+class ShipsAdapter :
+    ListAdapter<AlertDisplayItem, ShipsAdapter.ShipViewHolder>(ShipDiffCallback()) {
 
     private val dateFormat = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault())
     private val alertFormat = SimpleDateFormat("HH:mm - dd.MM.yyyy", Locale.getDefault())
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): AlertViewHolder {
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ShipViewHolder {
         val binding = ItemAlertBinding.inflate(
             LayoutInflater.from(parent.context),
             parent,
             false
         )
-        return AlertViewHolder(binding)
+        return ShipViewHolder(binding)
     }
 
-    override fun onBindViewHolder(holder: AlertViewHolder, position: Int) {
+    override fun onBindViewHolder(holder: ShipViewHolder, position: Int) {
         holder.bind(getItem(position))
     }
 
-    inner class AlertViewHolder(
+    inner class ShipViewHolder(
         private val binding: ItemAlertBinding
     ) : RecyclerView.ViewHolder(binding.root) {
 
@@ -181,7 +181,7 @@ class AlertsAdapter :
         }
     }
 
-    private class AlertDiffCallback : DiffUtil.ItemCallback<AlertDisplayItem>() {
+    private class ShipDiffCallback : DiffUtil.ItemCallback<AlertDisplayItem>() {
         override fun areItemsTheSame(
             oldItem: AlertDisplayItem,
             newItem: AlertDisplayItem

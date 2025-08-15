@@ -13,15 +13,15 @@ import kotlinx.coroutines.launch
 import java.util.Date
 import java.util.concurrent.TimeUnit
 
-class AlertsViewModel(application: Application) : AndroidViewModel(application) {
+class ShipsViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as LaivahalytinApplication
     private val database = app.database
     private val portCallDao = database.portCallDao()
     private val portDao = database.portDao()
     private val portSettingsDao = database.portSettingsDao()
 
-    private val _alertsDisplayItems = MediatorLiveData<List<AlertDisplayItem>>()
-    val alertsDisplayItems: LiveData<List<AlertDisplayItem>> = _alertsDisplayItems
+    private val _shipsDisplayItems = MediatorLiveData<List<AlertDisplayItem>>()
+    val shipsDisplayItems: LiveData<List<AlertDisplayItem>> = _shipsDisplayItems
 
     // LiveData sources
     private val allPortCalls = portCallDao.getAllPortCalls()
@@ -30,9 +30,9 @@ class AlertsViewModel(application: Application) : AndroidViewModel(application) 
 
     init {
         // Combine past alerts and future potential alerts
-        _alertsDisplayItems.addSource(allPortCalls) { combineSources() }
-        _alertsDisplayItems.addSource(allPorts) { combineSources() }
-        _alertsDisplayItems.addSource(selectedPorts) { combineSources() }
+        _shipsDisplayItems.addSource(allPortCalls) { combineSources() }
+        _shipsDisplayItems.addSource(allPorts) { combineSources() }
+        _shipsDisplayItems.addSource(selectedPorts) { combineSources() }
     }
 
     private fun combineSources() {
@@ -49,8 +49,8 @@ class AlertsViewModel(application: Application) : AndroidViewModel(application) 
             val selectedPortIds = selectedPortsList.map { it.portId }.toSet()
             val portsMap = portsList.associateBy { it.portId }
 
-            Log.d("AlertsViewModel", "Selected ports: $selectedPortIds")
-            Log.d("AlertsViewModel", "Port calls count: ${portCallsList.size}")
+            Log.d("ShipsViewModel", "Selected ports: $selectedPortIds")
+            Log.d("ShipsViewModel", "Port calls count: ${portCallsList.size}")
 
             // Add past port activity (actual events) for selected ports
             val displayedPortCalls = portCallsList.filter { portCall ->
@@ -59,7 +59,7 @@ class AlertsViewModel(application: Application) : AndroidViewModel(application) 
                     ?: portCall.estimatedTime)?.before(timeRangeEnd) == true
             }
             Log.d(
-                "AlertsViewModel",
+                "ShipsViewModel",
                 "Displayed port calls for selected ports: ${displayedPortCalls.size}"
             )
 
@@ -88,43 +88,43 @@ class AlertsViewModel(application: Application) : AndroidViewModel(application) 
             }
 
             // Log summary of what was added
-            Log.d("AlertsViewModel", "Added items: ${displayItems.size}")
+            Log.d("ShipsViewModel", "Added items: ${displayItems.size}")
 
             // Sort by alert time
             val sortedItems = displayItems.sortedBy { it.alertTime ?: Date(0) }
-            _alertsDisplayItems.postValue(sortedItems)
+            _shipsDisplayItems.postValue(sortedItems)
         }
     }
 
     private suspend fun calculateAlertTime(portCall: PortCall): Date? {
         return try {
             val settings = portSettingsDao.getPortSettings(portCall.portId)
-            Log.d("AlertsViewModel", "Port settings for ${portCall.portId}: $settings")
+            Log.d("ShipsViewModel", "Port settings for ${portCall.portId}: $settings")
 
             if (settings == null) {
-                Log.d("AlertsViewModel", "No port settings found for ${portCall.portId}")
+                Log.d("ShipsViewModel", "No port settings found for ${portCall.portId}")
                 return null
             }
 
             val eventTime = portCall.actualTime ?: portCall.estimatedTime
-            Log.d("AlertsViewModel", "Event time for ${portCall.id}: $eventTime")
+            Log.d("ShipsViewModel", "Event time for ${portCall.id}: $eventTime")
 
             if (eventTime == null) {
-                Log.d("AlertsViewModel", "No event time for ${portCall.id}")
+                Log.d("ShipsViewModel", "No event time for ${portCall.id}")
                 return null
             }
 
             val offsetMillis = when (portCall.eventType) {
                 "arrival" -> {
                     if (!settings.arrivalAlertEnabled) {
-                        Log.d("AlertsViewModel", "Arrival alerts disabled for ${portCall.portId}")
+                        Log.d("ShipsViewModel", "Arrival alerts disabled for ${portCall.portId}")
                         return null
                     }
                     val hours = settings.arrivalTimeOffsetHours
                     val minutes = settings.arrivalTimeOffsetMinutes
                     val offset = (hours * 60 + minutes) * 60 * 1000L
                     Log.d(
-                        "AlertsViewModel",
+                        "ShipsViewModel",
                         "Arrival offset for ${portCall.portId}: ${hours}h ${minutes}m = ${offset}ms"
                     )
                     -offset
@@ -132,33 +132,33 @@ class AlertsViewModel(application: Application) : AndroidViewModel(application) 
 
                 "departure" -> {
                     if (!settings.departureAlertEnabled) {
-                        Log.d("AlertsViewModel", "Departure alerts disabled for ${portCall.portId}")
+                        Log.d("ShipsViewModel", "Departure alerts disabled for ${portCall.portId}")
                         return null
                     }
                     val hours = settings.departureTimeOffsetHours
                     val minutes = settings.departureTimeOffsetMinutes
                     val offset = (hours * 60 + minutes) * 60 * 1000L
                     Log.d(
-                        "AlertsViewModel",
+                        "ShipsViewModel",
                         "Departure offset for ${portCall.portId}: ${hours}h ${minutes}m = ${offset}ms"
                     )
                     offset
                 }
 
                 else -> {
-                    Log.d("AlertsViewModel", "Unknown event type: ${portCall.eventType}")
+                    Log.d("ShipsViewModel", "Unknown event type: ${portCall.eventType}")
                     return null
                 }
             }
 
             val alertTime = Date(eventTime.time + offsetMillis)
             Log.d(
-                "AlertsViewModel",
+                "ShipsViewModel",
                 "Calculated alert time: $alertTime (event: $eventTime, offset: ${offsetMillis}ms)"
             )
             alertTime
         } catch (e: Exception) {
-            Log.e("AlertsViewModel", "Error calculating alert time for ${portCall.id}", e)
+            Log.e("ShipsViewModel", "Error calculating alert time for ${portCall.id}", e)
             null
         }
     }

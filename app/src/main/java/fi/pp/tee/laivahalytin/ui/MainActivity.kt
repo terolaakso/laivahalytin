@@ -13,7 +13,7 @@ import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.tabs.TabLayoutMediator
 import fi.pp.tee.laivahalytin.R
 import fi.pp.tee.laivahalytin.databinding.ActivityMainBinding
-import fi.pp.tee.laivahalytin.ui.fragment.AlertsFragment
+import fi.pp.tee.laivahalytin.ui.fragment.ShipsFragment
 import fi.pp.tee.laivahalytin.ui.fragment.PortsFragment
 import fi.pp.tee.laivahalytin.ui.fragment.SettingsFragment
 
@@ -70,7 +70,7 @@ class MainActivity : AppCompatActivity() {
 
         TabLayoutMediator(binding.tabLayout, binding.viewPager) { tab, position ->
             tab.text = when (position) {
-                0 -> getString(R.string.nav_alerts)
+                0 -> getString(R.string.nav_ships)
                 1 -> getString(R.string.nav_ports)
                 2 -> getString(R.string.nav_settings)
                 else -> ""
@@ -104,7 +104,7 @@ class MainActivity : AppCompatActivity() {
 
         override fun createFragment(position: Int): Fragment {
             return when (position) {
-                0 -> AlertsFragment()
+                0 -> ShipsFragment()
                 1 -> PortsFragment()
                 2 -> SettingsFragment()
                 else -> throw IllegalArgumentException("Invalid position $position")
