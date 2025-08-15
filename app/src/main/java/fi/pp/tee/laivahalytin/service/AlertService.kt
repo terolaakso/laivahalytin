@@ -6,10 +6,12 @@ import fi.pp.tee.laivahalytin.data.database.AlertHistoryDao
 import fi.pp.tee.laivahalytin.data.database.AppSettingsDao
 import fi.pp.tee.laivahalytin.data.database.PortCallDao
 import fi.pp.tee.laivahalytin.data.database.PortSettingsDao
+import fi.pp.tee.laivahalytin.data.database.ShipInRadiusDao
 import fi.pp.tee.laivahalytin.data.database.ShipLocationDao
 import fi.pp.tee.laivahalytin.data.model.AlertHistory
 import fi.pp.tee.laivahalytin.data.model.PortCall
 import fi.pp.tee.laivahalytin.data.model.PortSettings
+import fi.pp.tee.laivahalytin.data.model.ShipInRadius
 import fi.pp.tee.laivahalytin.data.model.ShipLocation
 import fi.pp.tee.laivahalytin.data.repository.ShipRepository
 import fi.pp.tee.laivahalytin.network.DigitrafficApiService
@@ -20,17 +22,17 @@ import java.time.Instant
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Date
-import kotlin.time.Duration.Companion.minutes
-import kotlin.time.DurationUnit
+import java.util.Locale
 
 class AlertService(
-    private val context: Context,
+    context: Context,
     private val apiService: DigitrafficApiService,
     private val portSettingsDao: PortSettingsDao,
     private val portCallDao: PortCallDao,
     private val alertHistoryDao: AlertHistoryDao,
     private val appSettingsDao: AppSettingsDao,
-    private val shipLocationDao: ShipLocationDao
+    shipLocationDao: ShipLocationDao,
+    private val shipInRadiusDao: ShipInRadiusDao
 ) {
 
     private val notificationService = NotificationService(context)
@@ -39,7 +41,6 @@ class AlertService(
 
     companion object {
         private const val TAG = "AlertService"
-        private val OLDEST_TRIGGERED_ALERT_AGE = 60.minutes
 
         /**
          * Generate time range strings for API calls
@@ -120,10 +121,8 @@ class AlertService(
                 return@withContext Result.success(Unit)
             }
 
-            // Batch process all ports for better performance
             checkPortAlertsBatch(enabledPortSettings)
-            
-            // Check location-based alerts
+
             checkLocationBasedAlerts()
 
             Log.d(TAG, "Completed alert check for all ports")
@@ -284,29 +283,6 @@ class AlertService(
     }
 
     /**
-     * Process a single port call and check if any alerts should be triggered
-     */
-    private suspend fun processPortCallAlerts(
-        apiPortCall: ApiPortCall,
-        portSettings: PortSettings
-    ) {
-        val portAreaDetails = apiPortCall.portAreaDetails ?: return
-
-        Log.d(
-            TAG,
-            "Processing port call ${apiPortCall.portCallId} for ship ${apiPortCall.vesselName}"
-        )
-
-        // Process each port area visit (usually just one, but can be multiple)
-        for (portAreaDetail in portAreaDetails) {
-            // Time-based alerts removed - only storing port call data for location-based alerts
-            Log.d(TAG, "Stored port call data for ${apiPortCall.vesselName} at ${portAreaDetail.portAreaName}")
-        }
-    }
-
-
-
-    /**
      * Parse date string in ISO format
      */
     private fun parseDate(dateString: String): Date? {
@@ -331,7 +307,7 @@ class AlertService(
      */
     private suspend fun checkLocationBasedAlerts() {
         Log.d(TAG, "Starting location-based alert check")
-        
+
         try {
             // Get app settings to check radius configuration
             val appSettings = appSettingsDao.getAppSettings()
@@ -339,63 +315,100 @@ class AlertService(
                 Log.d(TAG, "No app settings found, skipping location-based alerts")
                 return
             }
-            
+
             val radiusKm = appSettings.alertDistanceKm
-            
+
             // Skip if radius is 0 as specified in requirements
             if (radiusKm <= 0.0) {
                 Log.d(TAG, "Location-based alerts disabled (radius = $radiusKm km)")
                 return
             }
-            
+
             // Get user's current location
             val userLocation = locationService.getCurrentLocation()
             if (userLocation == null) {
                 Log.w(TAG, "Unable to get user location, skipping location-based alerts")
                 return
             }
-            
-            Log.d(TAG, "User location: ${userLocation.latitude}, ${userLocation.longitude}, radius: ${radiusKm} km")
-            
+
+            Log.d(
+                TAG,
+                "User location: ${userLocation.latitude}, ${userLocation.longitude}, radius: $radiusKm km"
+            )
+
             // Query ships within radius from the API
             val result = shipRepository.refreshShipLocationsByArea(
                 userLocation.latitude,
                 userLocation.longitude,
                 radiusKm
             )
-            
+
             if (result.isFailure) {
                 Log.e(TAG, "Failed to fetch ships by area: ${result.exceptionOrNull()?.message}")
                 return
             }
-            
+
             val nearbyShips = result.getOrNull() ?: emptyList()
-            Log.d(TAG, "Found ${nearbyShips.size} ships within ${radiusKm} km of user location")
-            
+            Log.d(TAG, "Found ${nearbyShips.size} ships within $radiusKm km of user location")
+
+            val currentMmsiList = nearbyShips.map { it.mmsi }
+            val currentTime = Date()
+
+            // Update tracking: remove ships that are no longer in radius
+            if (currentMmsiList.isNotEmpty()) {
+                shipInRadiusDao.removeShipsNotInList(currentMmsiList)
+            } else {
+                shipInRadiusDao.clearAllShipsInRadius()
+            }
+
             if (nearbyShips.isEmpty()) {
-                Log.d(TAG, "No ships found within radius, no location alerts to check")
+                Log.d(TAG, "No ships found within radius, cleared tracking table")
                 return
             }
-            
-            // Check each ship for potential alerts
+
+            // Process each ship in the current radius
             for (ship in nearbyShips) {
-                checkShipLocationAlert(ship, userLocation, radiusKm)
+                // Update or create tracking record
+                val existingTracking = shipInRadiusDao.getShipInRadius(ship.mmsi)
+                if (existingTracking == null) {
+                    // New ship entered radius
+                    val tracking = ShipInRadius(
+                        mmsi = ship.mmsi,
+                        firstSeenTime = currentTime,
+                        lastSeenTime = currentTime,
+                        alertTriggered = false
+                    )
+                    shipInRadiusDao.insertOrUpdateShipInRadius(tracking)
+
+                    // Check for alert (new ship that just entered)
+                    checkShipLocationAlert(ship, userLocation, radiusKm, tracking)
+                } else {
+                    // Existing ship, update last seen time
+                    val updatedTracking = existingTracking.copy(lastSeenTime = currentTime)
+                    shipInRadiusDao.insertOrUpdateShipInRadius(updatedTracking)
+
+                    // Only check for alert if we haven't triggered one yet
+                    if (!existingTracking.alertTriggered) {
+                        checkShipLocationAlert(ship, userLocation, radiusKm, existingTracking)
+                    }
+                }
             }
-            
+
             Log.d(TAG, "Completed location-based alert check")
-            
+
         } catch (e: Exception) {
             Log.e(TAG, "Error in location-based alert check: ${e.message}", e)
         }
     }
-    
+
     /**
      * Check if a specific ship should trigger a location-based alert
      */
     private suspend fun checkShipLocationAlert(
         ship: ShipLocation,
         userLocation: LocationService.UserLocation,
-        radiusKm: Double
+        radiusKm: Double,
+        tracking: ShipInRadius
     ) {
         try {
             // Calculate actual distance to ship
@@ -404,46 +417,113 @@ class AlertService(
                 ship.latitude,
                 ship.longitude
             )
-            
+
             Log.d(TAG, "Ship ${ship.mmsi} is ${String.format("%.2f", distanceKm)} km away")
-            
+
             // Check if ship is within alert radius (should be, but double-check)
             if (distanceKm > radiusKm) {
                 Log.d(TAG, "Ship ${ship.mmsi} is outside alert radius, skipping")
                 return
             }
-            
+
             // Find port calls for this ship in the database
             val portCalls = portCallDao.getPortCallsByMmsi(ship.mmsi)
-            if (portCalls.isEmpty()) {
-                Log.d(TAG, "No port calls found for ship ${ship.mmsi}, skipping for now")
-                return
+
+            if (portCalls.isNotEmpty()) {
+                // Handle case where port call is found
+                handleShipWithPortCall(ship, portCalls, distanceKm, tracking)
+            } else {
+                // Handle case where no port call is found - use ship metadata API
+                Log.d(TAG, "No port calls found for ship ${ship.mmsi}, fetching ship metadata")
+                handleShipWithoutPortCall(ship, distanceKm, tracking)
             }
-            
-            // Find the nearest port call to current time
-            val nearestPortCall = findNearestPortCallToCurrentTime(portCalls)
-            if (nearestPortCall == null) {
-                Log.d(TAG, "No suitable port call found for ship ${ship.mmsi}")
-                return
-            }
-            
-            Log.d(TAG, "Found nearest port call for ship ${ship.mmsi}: ${nearestPortCall.id} at port ${nearestPortCall.portId}")
-            
-            // Check if we already have an alert for this specific port call
-            val existingAlert = alertHistoryDao.getAlertForPortCall(nearestPortCall.id, nearestPortCall.eventType)
-            if (existingAlert != null) {
-                Log.d(TAG, "Alert already triggered for port call ${nearestPortCall.id}, skipping")
-                return
-            }
-            
-            // Trigger location-based alert with port call context
-            triggerLocationAlertWithPortCall(ship, nearestPortCall, distanceKm)
-            
+
         } catch (e: Exception) {
             Log.e(TAG, "Error checking location alert for ship ${ship.mmsi}: ${e.message}", e)
         }
     }
-    
+
+    /**
+     * Handle ship alert when port call information is available
+     */
+    private suspend fun handleShipWithPortCall(
+        ship: ShipLocation,
+        portCalls: List<PortCall>,
+        distanceKm: Double,
+        tracking: ShipInRadius
+    ) {
+        // Find the nearest port call to current time
+        val nearestPortCall = findNearestPortCallToCurrentTime(portCalls)
+        if (nearestPortCall == null) {
+            Log.d(TAG, "No suitable port call found for ship ${ship.mmsi}")
+            return
+        }
+
+        Log.d(
+            TAG,
+            "Found nearest port call for ship ${ship.mmsi}: ${nearestPortCall.id} at port ${nearestPortCall.portId}"
+        )
+
+        // Check if we already have an alert for this specific port call
+        val existingAlert =
+            alertHistoryDao.getAlertForPortCall(nearestPortCall.id, nearestPortCall.eventType)
+        if (existingAlert != null) {
+            Log.d(TAG, "Alert already triggered for port call ${nearestPortCall.id}, skipping")
+            return
+        }
+
+        // Trigger location-based alert with port call context
+        triggerLocationAlertWithPortCall(ship, nearestPortCall, distanceKm)
+
+        // Mark tracking as alert triggered
+        val updatedTracking = tracking.copy(alertTriggered = true)
+        shipInRadiusDao.insertOrUpdateShipInRadius(updatedTracking)
+    }
+
+    /**
+     * Handle ship alert when no port call information is available
+     */
+    private suspend fun handleShipWithoutPortCall(
+        ship: ShipLocation,
+        distanceKm: Double,
+        tracking: ShipInRadius
+    ) {
+        var shipName: String? = null
+        var destination: String? = null
+
+        try {
+            // Try to fetch ship metadata from API
+            Log.d(TAG, "Fetching metadata for ship ${ship.mmsi}")
+            val metadataResponse = apiService.getShipMetadata(
+                ship.mmsi.toString(),
+            )
+
+            if (metadataResponse.isSuccessful) {
+                val shipLocationResponse = metadataResponse.body()
+                if (shipLocationResponse != null) {
+                    shipName = shipLocationResponse.name
+                    destination = shipLocationResponse.destination
+                    Log.d(TAG, "Successfully fetched metadata for ship ${ship.mmsi}")
+                } else {
+                    Log.w(TAG, "No features found in ship metadata response for ${ship.mmsi}")
+                }
+            } else {
+                Log.w(
+                    TAG,
+                    "Failed to fetch ship metadata for ${ship.mmsi}: ${metadataResponse.code()}"
+                )
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Exception while fetching ship metadata for ${ship.mmsi}: ${e.message}")
+        }
+
+        // Trigger alert regardless of metadata API success/failure
+        triggerLocationAlertWithoutPortCall(ship, distanceKm, shipName, destination)
+
+        // Mark tracking as alert triggered
+        val updatedTracking = tracking.copy(alertTriggered = true)
+        shipInRadiusDao.insertOrUpdateShipInRadius(updatedTracking)
+    }
 
 
     /**
@@ -451,9 +531,9 @@ class AlertService(
      */
     private fun findNearestPortCallToCurrentTime(portCalls: List<PortCall>): PortCall? {
         if (portCalls.isEmpty()) return null
-        
+
         val currentTime = System.currentTimeMillis()
-        
+
         return portCalls.minByOrNull { portCall ->
             // Use actual time if available, otherwise estimated time
             val relevantTime = portCall.actualTime ?: portCall.estimatedTime
@@ -464,7 +544,7 @@ class AlertService(
             }
         }
     }
-    
+
     /**
      * Trigger a location-based alert for a ship with port call context
      */
@@ -474,16 +554,31 @@ class AlertService(
         distanceKm: Double
     ) {
         try {
-            Log.i(TAG, "Triggering location alert for ship ${ship.mmsi} at ${String.format("%.2f", distanceKm)} km with port call context")
-            
+            Log.i(
+                TAG,
+                "Triggering location alert for ship ${ship.mmsi} at ${
+                    String.format(
+                        Locale.getDefault(),
+                        "%.2f",
+                        distanceKm
+                    )
+                } km with port call context"
+            )
+
             // Create notification using the port call information
             val alertPortCall = portCall.copy(
-                portAreaName = "${portCall.portAreaName ?: portCall.portId} - Lähellä sijaintiasi (${String.format("%.1f", distanceKm)} km)"
+                portAreaName = "${portCall.portAreaName ?: portCall.portId} - Etäisyys sijaintiisi ${
+                    String.format(
+                        Locale.getDefault(),
+                        "%.1f",
+                        distanceKm
+                    )
+                } km"
             )
-            
+
             // Show notification
             notificationService.showShipAlert(alertPortCall)
-            
+
             // Save to alert history using the port call ID to prevent duplicates
             val alertHistory = AlertHistory(
                 portCallId = portCall.id,
@@ -495,11 +590,82 @@ class AlertService(
                 estimatedTimeWhenAlerted = portCall.estimatedTime
             )
             alertHistoryDao.insertAlert(alertHistory)
-            
-            Log.i(TAG, "Location alert with port call context triggered and saved for ship ${ship.mmsi}")
-            
+
+            Log.i(
+                TAG,
+                "Location alert with port call context triggered and saved for ship ${ship.mmsi}"
+            )
+
         } catch (e: Exception) {
             Log.e(TAG, "Error triggering location alert with port call: ${e.message}", e)
+        }
+    }
+
+    /**
+     * Trigger a location-based alert for a ship without port call context
+     */
+    private suspend fun triggerLocationAlertWithoutPortCall(
+        ship: ShipLocation,
+        distanceKm: Double,
+        shipName: String?,
+        destination: String?,
+    ) {
+        try {
+            Log.i(
+                TAG,
+                "Triggering location alert for ship ${ship.mmsi} at ${
+                    String.format(
+                        Locale.getDefault(),
+                        "%.2f",
+                        distanceKm
+                    )
+                } km without port call context"
+            )
+
+            // Create a synthetic port call for notification purposes
+            val displayName = shipName ?: "Alus ${ship.mmsi}"
+            val displayLocation = destination ?: "Tuntematon määränpää"
+
+            val syntheticPortCall = PortCall(
+                id = "location_${ship.mmsi}_${System.currentTimeMillis()}",
+                portId = "LOCATION",
+                mmsi = ship.mmsi,
+                shipName = displayName,
+                eventType = "proximity",
+                estimatedTime = Date(),
+                actualTime = null,
+                portAreaCode = "AREA",
+                portAreaName = "$displayLocation - Etäisyys sijaintiisi ${
+                    String.format(
+                        Locale.getDefault(),
+                        "%.1f",
+                        distanceKm
+                    )
+                } km"
+            )
+
+            // Show notification
+            notificationService.showShipAlert(syntheticPortCall)
+
+            // Save to alert history
+            val alertHistory = AlertHistory(
+                portCallId = syntheticPortCall.id,
+                mmsi = ship.mmsi,
+                portId = "LOCATION",
+                eventType = "proximity",
+                alertTime = Date(),
+                acknowledged = false,
+                estimatedTimeWhenAlerted = Date()
+            )
+            alertHistoryDao.insertAlert(alertHistory)
+
+            Log.i(
+                TAG,
+                "Location alert without port call context triggered and saved for ship ${ship.mmsi}"
+            )
+
+        } catch (e: Exception) {
+            Log.e(TAG, "Error triggering location alert without port call: ${e.message}", e)
         }
     }
 }

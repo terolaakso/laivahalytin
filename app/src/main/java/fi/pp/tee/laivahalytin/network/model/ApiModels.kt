@@ -131,3 +131,13 @@ data class ShipProperties(
     @SerializedName("timestamp") val timestamp: Long? = null,
     @SerializedName("timestampExternal") val timestampExternal: Long? = null
 )
+
+data class ApiShipMetadataResponse(
+    val name: String,
+    val destination: String,
+    val shipType: Int,
+    val mmsi: Int,
+    val imo: Int,
+    val callSign: String,
+    val eta: Long,
+)

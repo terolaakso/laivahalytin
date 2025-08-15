@@ -100,7 +100,8 @@ class LaivahalytinApplication : Application() {
             portCallDao = database.portCallDao(),
             alertHistoryDao = database.alertHistoryDao(),
             appSettingsDao = database.appSettingsDao(),
-            shipLocationDao = database.shipLocationDao()
+            shipLocationDao = database.shipLocationDao(),
+            shipInRadiusDao = database.shipInRadiusDao()
         )
     }
 

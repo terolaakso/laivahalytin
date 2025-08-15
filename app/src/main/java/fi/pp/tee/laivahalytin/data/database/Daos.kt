@@ -12,6 +12,7 @@ import fi.pp.tee.laivahalytin.data.model.AppSettings
 import fi.pp.tee.laivahalytin.data.model.Port
 import fi.pp.tee.laivahalytin.data.model.PortCall
 import fi.pp.tee.laivahalytin.data.model.PortSettings
+import fi.pp.tee.laivahalytin.data.model.ShipInRadius
 import fi.pp.tee.laivahalytin.data.model.ShipLocation
 import java.util.Date
 
@@ -145,4 +146,25 @@ interface AppSettingsDao {
 
     @Update
     suspend fun updateAppSettings(settings: AppSettings)
+}
+
+@Dao
+interface ShipInRadiusDao {
+    @Query("SELECT * FROM ships_in_radius WHERE mmsi = :mmsi")
+    suspend fun getShipInRadius(mmsi: Long): ShipInRadius?
+
+    @Query("SELECT * FROM ships_in_radius")
+    suspend fun getAllShipsInRadius(): List<ShipInRadius>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertOrUpdateShipInRadius(ship: ShipInRadius)
+
+    @Query("DELETE FROM ships_in_radius WHERE mmsi = :mmsi")
+    suspend fun removeShipFromRadius(mmsi: Long)
+
+    @Query("DELETE FROM ships_in_radius WHERE mmsi NOT IN (:currentMmsiList)")
+    suspend fun removeShipsNotInList(currentMmsiList: List<Long>)
+
+    @Query("DELETE FROM ships_in_radius")
+    suspend fun clearAllShipsInRadius()
 }

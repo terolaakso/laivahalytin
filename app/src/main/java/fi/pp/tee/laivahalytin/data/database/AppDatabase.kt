@@ -8,6 +8,7 @@ import fi.pp.tee.laivahalytin.data.model.AppSettings
 import fi.pp.tee.laivahalytin.data.model.Port
 import fi.pp.tee.laivahalytin.data.model.PortCall
 import fi.pp.tee.laivahalytin.data.model.PortSettings
+import fi.pp.tee.laivahalytin.data.model.ShipInRadius
 import fi.pp.tee.laivahalytin.data.model.ShipLocation
 
 @Database(
@@ -17,9 +18,10 @@ import fi.pp.tee.laivahalytin.data.model.ShipLocation
         AppSettings::class,
         ShipLocation::class,
         PortCall::class,
-        AlertHistory::class
+        AlertHistory::class,
+        ShipInRadius::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -30,6 +32,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun shipLocationDao(): ShipLocationDao
     abstract fun portCallDao(): PortCallDao
     abstract fun alertHistoryDao(): AlertHistoryDao
+    abstract fun shipInRadiusDao(): ShipInRadiusDao
 
     companion object {
         // Add migrations here

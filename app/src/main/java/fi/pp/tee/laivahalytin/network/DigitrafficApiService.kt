@@ -3,6 +3,7 @@ package fi.pp.tee.laivahalytin.network
 import fi.pp.tee.laivahalytin.network.model.ApiPortCallResponse
 import fi.pp.tee.laivahalytin.network.model.ApiPortResponse
 import fi.pp.tee.laivahalytin.network.model.ApiShipLocationResponse
+import fi.pp.tee.laivahalytin.network.model.ApiShipMetadataResponse
 import retrofit2.Response
 import retrofit2.http.GET
 import retrofit2.http.Path
@@ -27,12 +28,6 @@ interface DigitrafficApiService {
         @Query("etdTo") etdTo: String
     ): Response<ApiPortCallResponse>
 
-    @GET("/api/ais/v1/vessels/{mmsi}")
-    suspend fun getShipLocation(
-        @Path("mmsi") mmsi: String,
-        @Query("from") from: Long,
-    ): Response<ApiShipLocationResponse>
-
     @GET("/api/ais/v1/locations")
     suspend fun getShipLocationsByArea(
         @Query("latitude") latitude: Double,
@@ -41,4 +36,9 @@ interface DigitrafficApiService {
         @Query("from") from: Long,
         @Query("to") to: Long,
     ): Response<ApiShipLocationResponse>
+
+    @GET("/api/ais/v1/vessels/{mmsi}")
+    suspend fun getShipMetadata(
+        @Path("mmsi") mmsi: String,
+    ): Response<ApiShipMetadataResponse>
 }

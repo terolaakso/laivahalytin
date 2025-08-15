@@ -27,7 +27,10 @@ class AlertServiceTest {
             apiService = app.apiService,
             portSettingsDao = app.database.portSettingsDao(),
             portCallDao = app.database.portCallDao(),
-            alertHistoryDao = app.database.alertHistoryDao()
+            alertHistoryDao = app.database.alertHistoryDao(),
+            appSettingsDao = app.database.appSettingsDao(),
+            shipLocationDao = app.database.shipLocationDao(),
+            shipInRadiusDao = app.database.shipInRadiusDao()
         )
     }
     

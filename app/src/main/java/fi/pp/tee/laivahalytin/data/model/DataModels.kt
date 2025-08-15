@@ -61,7 +61,7 @@ data class PortCall(
     val portId: String,
     val mmsi: Long,
     val shipName: String,
-    val eventType: String, // "arrival" or "departure"
+    val eventType: String, // "arrival", "departure" or "proximity"
     val estimatedTime: Date?,
     val actualTime: Date?,
     val portAreaCode: String? = null,
@@ -84,6 +84,22 @@ data class AlertHistory(
     val alertTime: Date,
     val acknowledged: Boolean = false,
     val estimatedTimeWhenAlerted: Date?
+)
+
+/**
+ * Entity to track ships currently within alert radius to prevent duplicate alerts
+ */
+@Entity(
+    tableName = "ships_in_radius",
+    indices = [
+        Index(value = ["mmsi"], unique = true)
+    ]
+)
+data class ShipInRadius(
+    @PrimaryKey val mmsi: Long,
+    val firstSeenTime: Date,
+    val lastSeenTime: Date,
+    val alertTriggered: Boolean = false
 )
 
 /**
