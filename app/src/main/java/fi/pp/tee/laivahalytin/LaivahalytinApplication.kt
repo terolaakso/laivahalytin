@@ -14,6 +14,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkRequest
 import fi.pp.tee.laivahalytin.data.database.AppDatabase
+import fi.pp.tee.laivahalytin.data.model.AppSettings
 import fi.pp.tee.laivahalytin.data.repository.PortRepository
 import fi.pp.tee.laivahalytin.data.repository.ShipRepository
 import fi.pp.tee.laivahalytin.network.DigitrafficApiService
@@ -109,10 +110,30 @@ class LaivahalytinApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
+        initializeAppSettings()
         scheduleShipTracking()
 
         // Check for alerts immediately when app starts
         checkAlertsImmediately()
+    }
+
+    private fun initializeAppSettings() {
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val appSettingsDao = database.appSettingsDao()
+                var settings = appSettingsDao.getAppSettings()
+                if (settings == null) {
+                    // Create default settings if none exist
+                    settings = AppSettings()
+                    appSettingsDao.insertAppSettings(settings)
+                    Log.d("LaivahalytinApp", "Default app settings created")
+                } else {
+                    Log.d("LaivahalytinApp", "App settings already exist")
+                }
+            } catch (e: Exception) {
+                Log.e("LaivahalytinApp", "Error initializing app settings", e)
+            }
+        }
     }
 
     private fun scheduleShipTracking() {

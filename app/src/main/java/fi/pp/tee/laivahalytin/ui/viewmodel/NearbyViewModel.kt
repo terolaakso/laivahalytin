@@ -22,7 +22,7 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
     private val appSettingsDao = database.appSettingsDao()
     private val portCallDao = database.portCallDao()
     private val blockedShipDao = database.blockedShipDao()
-    
+
     private val shipRepository = ShipRepository(nearbyShipDao, app.apiService, portCallDao)
     private val locationService = LocationService(application)
 
@@ -57,57 +57,58 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
                     return@launch
                 }
 
-                    // Check if location permission is granted
-                    if (!locationService.hasLocationPermission()) {
-                        _errorMessage.value = "Sijaintioikeus vaaditaan lähistöllä olevien laivojen näyttämiseen"
-                        _nearbyShips.value = emptyList()
-                        return@launch
-                    }
+                // Check if location permission is granted
+                if (!locationService.hasLocationPermission()) {
+                    _errorMessage.value =
+                        "Sijaintioikeus vaaditaan lähistöllä olevien laivojen näyttämiseen"
+                    _nearbyShips.value = emptyList()
+                    return@launch
+                }
 
-                    // Get user's current location
-                    val userLocation = locationService.getCurrentLocation()
-                    if (userLocation == null) {
-                        _errorMessage.value = "Sijaintia ei voitu määrittää"
-                        _nearbyShips.value = emptyList()
-                        return@launch
-                    }
+                // Get user's current location
+                val userLocation = locationService.getCurrentLocation()
+                if (userLocation == null) {
+                    _errorMessage.value = "Sijaintia ei voitu määrittää"
+                    _nearbyShips.value = emptyList()
+                    return@launch
+                }
 
-                    Log.d("NearbyViewModel", "Processing ${nearbyShips.size} nearby ships from database")
+                Log.d(
+                    "NearbyViewModel", "Processing ${nearbyShips.size} nearby ships from database"
+                )
 
-                    // Convert to NearbyShipItem and calculate current distances
-                    val nearbyShipItems = nearbyShips.map { ship ->
-                        val distance = locationService.calculateDistanceToShip(
-                            userLocation,
-                            ship.latitude,
-                            ship.longitude
-                        )
+                // Convert to NearbyShipItem and calculate current distances
+                val nearbyShipItems = nearbyShips.map { ship ->
+                    val distance = locationService.calculateDistanceToShip(
+                        userLocation, ship.latitude, ship.longitude
+                    )
 
-                        // Try to get a better ship name if current name is empty
-                        val displayName = when {
-                            ship.name.isNotBlank() -> ship.name
-                            else -> {
-                                // Try to get ship name from port calls
-                                val portCallName = getShipNameFromPortCalls(ship.mmsi)
-                                if (portCallName != null) {
-                                    // Update the ship in database with the found name
-                                    updateShipNameInDatabase(ship, portCallName)
-                                    portCallName
-                                } else {
-                                    "Alus ${ship.mmsi}"
-                                }
+                    // Try to get a better ship name if current name is empty
+                    val displayName = when {
+                        ship.name.isNotBlank() -> ship.name
+                        else -> {
+                            // Try to get ship name from port calls
+                            val portCallName = getShipNameFromPortCalls(ship.mmsi)
+                            if (portCallName != null) {
+                                // Update the ship in database with the found name
+                                updateShipNameInDatabase(ship, portCallName)
+                                portCallName
+                            } else {
+                                "Alus ${ship.mmsi}"
                             }
                         }
+                    }
 
-                        NearbyShipItem(
-                            mmsi = ship.mmsi,
-                            name = displayName,
-                            distance = distance,
-                            latitude = ship.latitude,
-                            longitude = ship.longitude,
-                            lastUpdated = ship.lastUpdated,
-                            isBlocked = blockedMmsiSet.contains(ship.mmsi)
-                        )
-                    }.sortedBy { it.distance }
+                    NearbyShipItem(
+                        mmsi = ship.mmsi,
+                        name = displayName,
+                        distance = distance,
+                        latitude = ship.latitude,
+                        longitude = ship.longitude,
+                        lastUpdated = ship.lastUpdated,
+                        isBlocked = blockedMmsiSet.contains(ship.mmsi)
+                    )
+                }.sortedBy { it.distance }
 
                 Log.d("NearbyViewModel", "Displaying ${nearbyShipItems.size} nearby ships")
                 _nearbyShips.value = nearbyShipItems
@@ -118,7 +119,9 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
                 _nearbyShips.value = emptyList()
             }
         }
-    }    fun refreshNearbyShips() {
+    }
+
+    fun refreshNearbyShips() {
         refreshFromApi()
     }
 
@@ -130,7 +133,8 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
 
                 // Check if location permission is granted
                 if (!locationService.hasLocationPermission()) {
-                    _errorMessage.value = "Sijaintioikeus vaaditaan lähistön laivojen päivittämiseen"
+                    _errorMessage.value =
+                        "Sijaintioikeus vaaditaan lähistön laivojen päivittämiseen"
                     _isLoading.value = false
                     return@launch
                 }
@@ -143,7 +147,10 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
                     return@launch
                 }
 
-                Log.d("NearbyViewModel", "Refreshing from API - User location: ${userLocation.latitude}, ${userLocation.longitude}")
+                Log.d(
+                    "NearbyViewModel",
+                    "Refreshing from API - User location: ${userLocation.latitude}, ${userLocation.longitude}"
+                )
 
                 // Get app settings to determine radius
                 val settings = appSettingsDao.getAppSettings()
@@ -153,9 +160,7 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
 
                 // Fetch fresh ships within radius from API
                 val result = shipRepository.refreshShipLocationsByArea(
-                    userLocation.latitude,
-                    userLocation.longitude,
-                    radiusKm
+                    userLocation.latitude, userLocation.longitude, radiusKm
                 )
 
                 if (result.isSuccess) {
@@ -187,9 +192,7 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
                     // Block the ship
                     val shipName = nearbyShipDao.getNearbyShip(mmsi)?.name ?: "Alus $mmsi"
                     val blockedShip = BlockedShip(
-                        mmsi = mmsi,
-                        shipName = shipName,
-                        blockedAt = java.util.Date()
+                        mmsi = mmsi, shipName = shipName, blockedAt = java.util.Date()
                     )
                     blockedShipDao.insertBlockedShip(blockedShip)
                     Log.d("NearbyViewModel", "Blocked ship: $mmsi")
