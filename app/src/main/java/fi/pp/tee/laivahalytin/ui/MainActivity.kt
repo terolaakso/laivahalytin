@@ -14,6 +14,7 @@ import com.google.android.material.tabs.TabLayoutMediator
 import fi.pp.tee.laivahalytin.R
 import fi.pp.tee.laivahalytin.databinding.ActivityMainBinding
 import fi.pp.tee.laivahalytin.ui.fragment.ShipsFragment
+import fi.pp.tee.laivahalytin.ui.fragment.NearbyFragment
 import fi.pp.tee.laivahalytin.ui.fragment.PortsFragment
 import fi.pp.tee.laivahalytin.ui.fragment.SettingsFragment
 
@@ -71,8 +72,9 @@ class MainActivity : AppCompatActivity() {
         TabLayoutMediator(binding.tabLayout, binding.viewPager) { tab, position ->
             tab.text = when (position) {
                 0 -> getString(R.string.nav_ships)
-                1 -> getString(R.string.nav_ports)
-                2 -> getString(R.string.nav_settings)
+                1 -> getString(R.string.nav_nearby)
+                2 -> getString(R.string.nav_ports)
+                3 -> getString(R.string.nav_settings)
                 else -> ""
             }
         }.attach()
@@ -100,13 +102,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private class MainPagerAdapter(activity: MainActivity) : FragmentStateAdapter(activity) {
-        override fun getItemCount(): Int = 3
+        override fun getItemCount(): Int = 4
 
         override fun createFragment(position: Int): Fragment {
             return when (position) {
                 0 -> ShipsFragment()
-                1 -> PortsFragment()
-                2 -> SettingsFragment()
+                1 -> NearbyFragment()
+                2 -> PortsFragment()
+                3 -> SettingsFragment()
                 else -> throw IllegalArgumentException("Invalid position $position")
             }
         }

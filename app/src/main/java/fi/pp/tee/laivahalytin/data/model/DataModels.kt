@@ -38,14 +38,28 @@ data class AppSettings(
     val alertDistanceKm: Double = 10.0
 )
 
-@Entity(tableName = "ships")
-data class ShipLocation(
+/**
+ * Entity representing ships currently within the alert radius
+ * This table tracks ships that are nearby and includes all relevant ship data
+ */
+@Entity(
+    tableName = "nearby_ships",
+    indices = [
+        Index(value = ["mmsi"], unique = true),
+        Index(value = ["lastSeenTime"])
+    ]
+)
+data class NearbyShip(
     @PrimaryKey val mmsi: Long,
     val name: String,
+    val destination: String? = null,
     val shipType: Int? = null,
-    val lastUpdated: Date,
     val latitude: Double,
     val longitude: Double,
+    val lastUpdated: Date,
+    val firstSeenTime: Date,
+    val lastSeenTime: Date,
+    val alertTriggered: Boolean = false
 )
 
 @Entity(
@@ -87,22 +101,6 @@ data class AlertHistory(
 )
 
 /**
- * Entity to track ships currently within alert radius to prevent duplicate alerts
- */
-@Entity(
-    tableName = "ships_in_radius",
-    indices = [
-        Index(value = ["mmsi"], unique = true)
-    ]
-)
-data class ShipInRadius(
-    @PrimaryKey val mmsi: Long,
-    val firstSeenTime: Date,
-    val lastSeenTime: Date,
-    val alertTriggered: Boolean = false
-)
-
-/**
  * UI model for displaying alerts in the alerts list
  * Can represent both past alerts and future potential alerts
  */
@@ -116,4 +114,16 @@ data class AlertDisplayItem(
     val alertTime: Date?, // When alert was/will be triggered (null for future alerts)
     val estimatedEventTime: Date?, // When ship arrival/departure is estimated
     val actualEventTime: Date?, // When ship actually arrived/departed (if known)
+)
+
+/**
+ * UI model for displaying nearby ships
+ */
+data class NearbyShipItem(
+    val mmsi: Long,
+    val name: String, // Ship name if available, otherwise "Alus {MMSI}"
+    val distance: Double, // Distance in kilometers
+    val latitude: Double,
+    val longitude: Double,
+    val lastUpdated: Date
 )

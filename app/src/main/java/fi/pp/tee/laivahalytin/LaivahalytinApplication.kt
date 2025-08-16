@@ -88,7 +88,7 @@ class LaivahalytinApplication : Application() {
     }
 
     val shipRepository by lazy {
-        ShipRepository(database.shipLocationDao(), apiService)
+        ShipRepository(database.nearbyShipDao(), apiService, database.portCallDao())
     }
 
     // Alert Service
@@ -100,8 +100,7 @@ class LaivahalytinApplication : Application() {
             portCallDao = database.portCallDao(),
             alertHistoryDao = database.alertHistoryDao(),
             appSettingsDao = database.appSettingsDao(),
-            shipLocationDao = database.shipLocationDao(),
-            shipInRadiusDao = database.shipInRadiusDao(),
+            nearbyShipDao = database.nearbyShipDao(),
             portDao = database.portDao()
         )
     }

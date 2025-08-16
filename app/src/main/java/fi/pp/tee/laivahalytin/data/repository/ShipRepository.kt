@@ -1,8 +1,8 @@
 package fi.pp.tee.laivahalytin.data.repository
 
 import android.util.Log
-import fi.pp.tee.laivahalytin.data.database.ShipLocationDao
-import fi.pp.tee.laivahalytin.data.model.ShipLocation
+import fi.pp.tee.laivahalytin.data.database.NearbyShipDao
+import fi.pp.tee.laivahalytin.data.model.NearbyShip
 import fi.pp.tee.laivahalytin.network.DigitrafficApiService
 import fi.pp.tee.laivahalytin.network.model.ApiPortCall
 import kotlinx.coroutines.Dispatchers
@@ -14,7 +14,9 @@ import java.util.Date
 const val MINIMUM_SPEED = 1.0
 
 class ShipRepository(
-    private val shipDao: ShipLocationDao, private val apiService: DigitrafficApiService
+    private val nearbyShipDao: NearbyShipDao,
+    private val apiService: DigitrafficApiService,
+    private val portCallDao: fi.pp.tee.laivahalytin.data.database.PortCallDao
 ) {
     /**
      * Generate time range strings for API calls
@@ -89,7 +91,7 @@ class ShipRepository(
 
     suspend fun refreshShipLocationsByArea(
         latitude: Double, longitude: Double, radiusKm: Double
-    ): Result<List<ShipLocation>> = withContext(Dispatchers.IO) {
+    ): Result<List<NearbyShip>> = withContext(Dispatchers.IO) {
         return@withContext try {
             Log.d(
                 "ShipRepository",
@@ -114,24 +116,32 @@ class ShipRepository(
                 val ships =
                     shipFeatures.filter { ship -> (ship.properties.sog ?: 0.0) >= MINIMUM_SPEED }
                         .map { feature ->
-                            ShipLocation(
-                                mmsi = feature.properties.mmsi,
-                                name = "",
+                            val now = Date()
+                            val mmsi = feature.properties.mmsi
+
+                            // Try to get ship name and destination from existing port call data, then API if needed
+                            val (shipName, destination) = getShipMetadataFromPortCalls(mmsi)
+                                ?: fetchShipMetadataFromApi(mmsi)
+                                ?: Pair("", null)
+
+                            val existingShip = nearbyShipDao.getNearbyShip(mmsi)
+
+                            NearbyShip(
+                                mmsi = mmsi,
+                                name = shipName,
+                                destination = destination,
                                 latitude = feature.geometry.coordinates[1],
                                 longitude = feature.geometry.coordinates[0],
                                 lastUpdated = Date(
-                                    feature.properties.timestampExternal ?: now().toEpochMilli()
-                                )
+                                    feature.properties.timestampExternal ?: now.time
+                                ),
+                                firstSeenTime = existingShip?.firstSeenTime ?: now,
+                                lastSeenTime = now,
+                                alertTriggered = existingShip?.alertTriggered ?: false
                             )
                         }
-
-                if (ships.isNotEmpty()) {
-                    shipDao.insertShipLocations(ships)
-                    Log.d(
-                        "ShipRepository",
-                        "Successfully inserted ${ships.size} ship locations by area into database"
-                    )
-                }
+                
+                nearbyShipDao.insertNearbyShips(ships)
 
                 Result.success(ships)
             } else {
@@ -156,6 +166,56 @@ class ShipRepository(
                 e
             )
             Result.failure(e)
+        }
+    }
+
+    /**
+     * Try to get ship name and destination from existing port call data
+     */
+    private suspend fun getShipMetadataFromPortCalls(mmsi: Long): Pair<String, String?>? {
+        return try {
+            val portCalls = portCallDao.getPortCallsByMmsi(mmsi)
+            // Get the most recent port call with a non-empty ship name
+            val portCall = portCalls.firstOrNull { it.shipName.isNotBlank() }
+            if (portCall != null) {
+                // We don't have destination in port calls, so return null for destination
+                Pair(portCall.shipName, null)
+            } else {
+                null
+            }
+        } catch (e: Exception) {
+            Log.w("ShipRepository", "Error getting ship metadata from port calls for MMSI $mmsi", e)
+            null
+        }
+    }
+
+    /**
+     * Try to fetch ship name and destination from API metadata
+     */
+    private suspend fun fetchShipMetadataFromApi(mmsi: Long): Pair<String, String?>? {
+        return try {
+            Log.d("ShipRepository", "Fetching ship metadata from API for MMSI $mmsi")
+            val response = apiService.getShipMetadata(mmsi.toString())
+
+            if (response.isSuccessful) {
+                val metadata = response.body()
+                if (metadata?.name?.isNotBlank() == true) {
+                    Log.d(
+                        "ShipRepository",
+                        "Successfully fetched ship metadata for MMSI $mmsi: name='${metadata.name}', destination='${metadata.destination}'"
+                    )
+                    return Pair(metadata.name, metadata.destination.takeIf { it.isNotBlank() })
+                }
+            } else {
+                Log.w(
+                    "ShipRepository",
+                    "Failed to fetch ship metadata for MMSI $mmsi: ${response.code()}"
+                )
+            }
+            null
+        } catch (e: Exception) {
+            Log.w("ShipRepository", "Error fetching ship metadata from API for MMSI $mmsi", e)
+            null
         }
     }
 }

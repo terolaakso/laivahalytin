@@ -9,11 +9,10 @@ import androidx.room.Query
 import androidx.room.Update
 import fi.pp.tee.laivahalytin.data.model.AlertHistory
 import fi.pp.tee.laivahalytin.data.model.AppSettings
+import fi.pp.tee.laivahalytin.data.model.NearbyShip
 import fi.pp.tee.laivahalytin.data.model.Port
 import fi.pp.tee.laivahalytin.data.model.PortCall
 import fi.pp.tee.laivahalytin.data.model.PortSettings
-import fi.pp.tee.laivahalytin.data.model.ShipInRadius
-import fi.pp.tee.laivahalytin.data.model.ShipLocation
 import java.util.Date
 
 @Dao
@@ -71,15 +70,36 @@ interface PortSettingsDao {
 }
 
 @Dao
-interface ShipLocationDao {
-    @Query("SELECT * FROM ships WHERE mmsi = :mmsi")
-    suspend fun getShip(mmsi: Long): ShipLocation?
+interface NearbyShipDao {
+    @Query("SELECT * FROM nearby_ships ORDER BY lastSeenTime DESC")
+    fun getAllNearbyShips(): LiveData<List<NearbyShip>>
+
+    @Query("SELECT * FROM nearby_ships ORDER BY lastSeenTime DESC")
+    suspend fun getAllNearbyShipsList(): List<NearbyShip>
+
+    @Query("SELECT * FROM nearby_ships WHERE mmsi = :mmsi")
+    suspend fun getNearbyShip(mmsi: Long): NearbyShip?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertShipLocation(ship: ShipLocation)
+    suspend fun insertNearbyShip(ship: NearbyShip)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertShipLocations(ships: List<ShipLocation>)
+    suspend fun insertNearbyShips(ships: List<NearbyShip>)
+
+    @Update
+    suspend fun updateNearbyShip(ship: NearbyShip)
+
+    @Query("DELETE FROM nearby_ships WHERE mmsi = :mmsi")
+    suspend fun removeNearbyShip(mmsi: Long)
+
+    @Query("DELETE FROM nearby_ships WHERE mmsi NOT IN (:currentMmsiList)")
+    suspend fun removeShipsNotInList(currentMmsiList: List<Long>)
+
+    @Query("DELETE FROM nearby_ships")
+    suspend fun clearAllNearbyShips()
+
+    @Query("UPDATE nearby_ships SET alertTriggered = :triggered WHERE mmsi = :mmsi")
+    suspend fun updateAlertTriggered(mmsi: Long, triggered: Boolean)
 }
 
 @Dao
@@ -146,25 +166,4 @@ interface AppSettingsDao {
 
     @Update
     suspend fun updateAppSettings(settings: AppSettings)
-}
-
-@Dao
-interface ShipInRadiusDao {
-    @Query("SELECT * FROM ships_in_radius WHERE mmsi = :mmsi")
-    suspend fun getShipInRadius(mmsi: Long): ShipInRadius?
-
-    @Query("SELECT * FROM ships_in_radius")
-    suspend fun getAllShipsInRadius(): List<ShipInRadius>
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertOrUpdateShipInRadius(ship: ShipInRadius)
-
-    @Query("DELETE FROM ships_in_radius WHERE mmsi = :mmsi")
-    suspend fun removeShipFromRadius(mmsi: Long)
-
-    @Query("DELETE FROM ships_in_radius WHERE mmsi NOT IN (:currentMmsiList)")
-    suspend fun removeShipsNotInList(currentMmsiList: List<Long>)
-
-    @Query("DELETE FROM ships_in_radius")
-    suspend fun clearAllShipsInRadius()
 }

@@ -29,8 +29,7 @@ class ShipTrackingWorker(
                 portCallDao = app.database.portCallDao(),
                 alertHistoryDao = app.database.alertHistoryDao(),
                 appSettingsDao = app.database.appSettingsDao(),
-                shipLocationDao = app.database.shipLocationDao(),
-                shipInRadiusDao = app.database.shipInRadiusDao(),
+                nearbyShipDao = app.database.nearbyShipDao(),
                 portDao = app.database.portDao()
             )
             
