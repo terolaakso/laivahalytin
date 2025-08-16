@@ -5,6 +5,7 @@ import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 import fi.pp.tee.laivahalytin.data.model.AlertHistory
 import fi.pp.tee.laivahalytin.data.model.AppSettings
+import fi.pp.tee.laivahalytin.data.model.BlockedShip
 import fi.pp.tee.laivahalytin.data.model.NearbyShip
 import fi.pp.tee.laivahalytin.data.model.Port
 import fi.pp.tee.laivahalytin.data.model.PortCall
@@ -17,9 +18,10 @@ import fi.pp.tee.laivahalytin.data.model.PortSettings
         AppSettings::class,
         NearbyShip::class,
         PortCall::class,
-        AlertHistory::class
+        AlertHistory::class,
+        BlockedShip::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -30,6 +32,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun nearbyShipDao(): NearbyShipDao
     abstract fun portCallDao(): PortCallDao
     abstract fun alertHistoryDao(): AlertHistoryDao
+    abstract fun blockedShipDao(): BlockedShipDao
 
     companion object {
         // Add migrations here

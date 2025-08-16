@@ -9,6 +9,7 @@ import androidx.room.Query
 import androidx.room.Update
 import fi.pp.tee.laivahalytin.data.model.AlertHistory
 import fi.pp.tee.laivahalytin.data.model.AppSettings
+import fi.pp.tee.laivahalytin.data.model.BlockedShip
 import fi.pp.tee.laivahalytin.data.model.NearbyShip
 import fi.pp.tee.laivahalytin.data.model.Port
 import fi.pp.tee.laivahalytin.data.model.PortCall
@@ -166,4 +167,28 @@ interface AppSettingsDao {
 
     @Update
     suspend fun updateAppSettings(settings: AppSettings)
+}
+
+@Dao
+interface BlockedShipDao {
+    @Query("SELECT * FROM blocked_ships ORDER BY blockedAt DESC")
+    fun getAllBlockedShips(): LiveData<List<BlockedShip>>
+
+    @Query("SELECT * FROM blocked_ships ORDER BY blockedAt DESC")
+    suspend fun getAllBlockedShipsList(): List<BlockedShip>
+
+    @Query("SELECT * FROM blocked_ships WHERE mmsi = :mmsi")
+    suspend fun getBlockedShip(mmsi: Long): BlockedShip?
+
+    @Query("SELECT COUNT(*) > 0 FROM blocked_ships WHERE mmsi = :mmsi")
+    suspend fun isShipBlocked(mmsi: Long): Boolean
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertBlockedShip(blockedShip: BlockedShip)
+
+    @Query("DELETE FROM blocked_ships WHERE mmsi = :mmsi")
+    suspend fun removeBlockedShip(mmsi: Long)
+
+    @Query("DELETE FROM blocked_ships")
+    suspend fun clearAllBlockedShips()
 }

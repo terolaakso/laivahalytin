@@ -13,18 +13,42 @@
         android:layout_height="wrap_content"
         android:padding="16dp">
 
+        <!-- Vertical guideline to separate left and right columns -->
+        <androidx.constraintlayout.widget.Guideline
+            android:id="@+id/guidelineVertical"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            app:layout_constraintGuide_percent="0.65" />
+
+        <!-- Left column with ship info -->
         <TextView
             android:id="@+id/textViewShipName"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_marginEnd="16dp"
             android:textAppearance="?attr/textAppearanceSubtitle1"
             android:textStyle="bold"
-            app:layout_constraintEnd_toStartOf="@+id/textViewDistance"
+            app:layout_constraintEnd_toStartOf="@+id/guidelineVertical"
             app:layout_constraintHorizontal_bias="0.0"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent"
             tools:text="M/S Silja Line" />
 
+        <TextView
+            android:id="@+id/textViewMmsi"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:layout_marginEnd="16dp"
+            android:textAppearance="?attr/textAppearanceCaption"
+            android:textColor="?android:attr/textColorSecondary"
+            app:layout_constraintEnd_toStartOf="@+id/guidelineVertical"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/textViewShipName"
+            tools:text="MMSI: 230123456" />
+
+        <!-- Right column with distance and bell icon -->
         <TextView
             android:id="@+id/textViewDistance"
             android:layout_width="wrap_content"
@@ -36,17 +60,17 @@
             app:layout_constraintTop_toTopOf="parent"
             tools:text="2.3 km" />
 
-        <TextView
-            android:id="@+id/textViewMmsi"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:textAppearance="?attr/textAppearanceCaption"
-            android:textColor="?android:attr/textColorSecondary"
+        <ImageButton
+            android:id="@+id/buttonToggleBlock"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginTop="8dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Toggle ship alerts"
+            android:padding="8dp"
+            android:src="@drawable/ic_notifications"
             app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@+id/textViewShipName"
-            tools:text="MMSI: 230123456" />
+            app:layout_constraintTop_toBottomOf="@+id/textViewDistance" />
 
     </androidx.constraintlayout.widget.ConstraintLayout>
 

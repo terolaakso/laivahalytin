@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import fi.pp.tee.laivahalytin.data.database.AlertHistoryDao
 import fi.pp.tee.laivahalytin.data.database.AppSettingsDao
+import fi.pp.tee.laivahalytin.data.database.BlockedShipDao
 import fi.pp.tee.laivahalytin.data.database.NearbyShipDao
 import fi.pp.tee.laivahalytin.data.database.PortCallDao
 import fi.pp.tee.laivahalytin.data.database.PortDao
@@ -31,7 +32,8 @@ class AlertService(
     private val alertHistoryDao: AlertHistoryDao,
     private val appSettingsDao: AppSettingsDao,
     private val nearbyShipDao: NearbyShipDao,
-    private val portDao: PortDao
+    private val portDao: PortDao,
+    private val blockedShipDao: BlockedShipDao
 ) {
 
     private val notificationService = NotificationService(context, portDao)
@@ -375,6 +377,12 @@ class AlertService(
         radiusKm: Double
     ) {
         try {
+            // Check if ship is blocked
+            if (blockedShipDao.isShipBlocked(ship.mmsi)) {
+                Log.d(TAG, "Ship ${ship.mmsi} is blocked, skipping alert")
+                return
+            }
+
             // Calculate actual distance to ship
             val distanceKm = locationService.calculateDistanceToShip(
                 userLocation,

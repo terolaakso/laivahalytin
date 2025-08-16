@@ -8,6 +8,7 @@ import androidx.lifecycle.MediatorLiveData
 import androidx.lifecycle.viewModelScope
 import fi.pp.tee.laivahalytin.LaivahalytinApplication
 import fi.pp.tee.laivahalytin.data.model.AlertDisplayItem
+import fi.pp.tee.laivahalytin.data.model.BlockedShip
 import fi.pp.tee.laivahalytin.data.model.PortCall
 import kotlinx.coroutines.launch
 import java.util.Date
@@ -19,6 +20,7 @@ class ShipsViewModel(application: Application) : AndroidViewModel(application) {
     private val portCallDao = database.portCallDao()
     private val portDao = database.portDao()
     private val portSettingsDao = database.portSettingsDao()
+    private val blockedShipDao = database.blockedShipDao()
 
     private val _shipsDisplayItems = MediatorLiveData<List<AlertDisplayItem>>()
     val shipsDisplayItems: LiveData<List<AlertDisplayItem>> = _shipsDisplayItems
@@ -27,18 +29,22 @@ class ShipsViewModel(application: Application) : AndroidViewModel(application) {
     private val allPortCalls = portCallDao.getAllPortCalls()
     private val allPorts = portDao.getAllPorts()
     private val selectedPorts = portDao.getSelectedPorts()
+    private val blockedShips = blockedShipDao.getAllBlockedShips()
 
     init {
         // Combine past alerts and future potential alerts
         _shipsDisplayItems.addSource(allPortCalls) { combineSources() }
         _shipsDisplayItems.addSource(allPorts) { combineSources() }
         _shipsDisplayItems.addSource(selectedPorts) { combineSources() }
+        _shipsDisplayItems.addSource(blockedShips) { combineSources() }
     }
 
     private fun combineSources() {
         val portCallsList = allPortCalls.value ?: emptyList()
         val portsList = allPorts.value ?: emptyList()
         val selectedPortsList = selectedPorts.value ?: emptyList()
+        val blockedShipsList = blockedShips.value ?: emptyList()
+        val blockedMmsiSet = blockedShipsList.map { it.mmsi }.toSet()
 
         viewModelScope.launch {
             // Time range: 24 hours ago to 24 hours in the future
@@ -82,6 +88,7 @@ class ShipsViewModel(application: Application) : AndroidViewModel(application) {
                             alertTime = calculatedAlertTime,
                             estimatedEventTime = portCall.estimatedTime,
                             actualEventTime = portCall.actualTime,
+                            isBlocked = blockedMmsiSet.contains(portCall.mmsi)
                         )
                     )
                 }
@@ -160,6 +167,30 @@ class ShipsViewModel(application: Application) : AndroidViewModel(application) {
         } catch (e: Exception) {
             Log.e("ShipsViewModel", "Error calculating alert time for ${portCall.id}", e)
             null
+        }
+    }
+
+    fun toggleShipBlock(mmsi: Long, isBlocked: Boolean) {
+        viewModelScope.launch {
+            try {
+                if (isBlocked) {
+                    // Block the ship - find ship name from port calls
+                    val shipName = portCallDao.getPortCallsByMmsi(mmsi).firstOrNull()?.shipName ?: "Alus $mmsi"
+                    val blockedShip = BlockedShip(
+                        mmsi = mmsi,
+                        shipName = shipName,
+                        blockedAt = java.util.Date()
+                    )
+                    blockedShipDao.insertBlockedShip(blockedShip)
+                    Log.d("ShipsViewModel", "Blocked ship: $mmsi")
+                } else {
+                    // Unblock the ship
+                    blockedShipDao.removeBlockedShip(mmsi)
+                    Log.d("ShipsViewModel", "Unblocked ship: $mmsi")
+                }
+            } catch (e: Exception) {
+                Log.e("ShipsViewModel", "Error toggling ship block for MMSI $mmsi", e)
+            }
         }
     }
 }

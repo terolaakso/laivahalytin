@@ -8,6 +8,7 @@ import androidx.lifecycle.MediatorLiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.viewModelScope
 import fi.pp.tee.laivahalytin.LaivahalytinApplication
+import fi.pp.tee.laivahalytin.data.model.BlockedShip
 import fi.pp.tee.laivahalytin.data.model.NearbyShip
 import fi.pp.tee.laivahalytin.data.model.NearbyShipItem
 import fi.pp.tee.laivahalytin.data.repository.ShipRepository
@@ -20,6 +21,7 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
     private val nearbyShipDao = database.nearbyShipDao()
     private val appSettingsDao = database.appSettingsDao()
     private val portCallDao = database.portCallDao()
+    private val blockedShipDao = database.blockedShipDao()
     
     private val shipRepository = ShipRepository(nearbyShipDao, app.apiService, portCallDao)
     private val locationService = LocationService(application)
@@ -39,13 +41,21 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun setupLiveDataObservation() {
         // Observe nearby ships from database and transform them to display items
-        _nearbyShips.addSource(nearbyShipDao.getAllNearbyShips()) { nearbyShips ->
-            viewModelScope.launch {
-                try {
-                    if (nearbyShips.isNullOrEmpty()) {
-                        _nearbyShips.value = emptyList()
-                        return@launch
-                    }
+        _nearbyShips.addSource(nearbyShipDao.getAllNearbyShips()) { combineSources() }
+        _nearbyShips.addSource(blockedShipDao.getAllBlockedShips()) { combineSources() }
+    }
+
+    private fun combineSources() {
+        viewModelScope.launch {
+            try {
+                val nearbyShips = nearbyShipDao.getAllNearbyShipsList()
+                val blockedShips = blockedShipDao.getAllBlockedShipsList()
+                val blockedMmsiSet = blockedShips.map { it.mmsi }.toSet()
+
+                if (nearbyShips.isEmpty()) {
+                    _nearbyShips.value = emptyList()
+                    return@launch
+                }
 
                     // Check if location permission is granted
                     if (!locationService.hasLocationPermission()) {
@@ -94,23 +104,21 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
                             distance = distance,
                             latitude = ship.latitude,
                             longitude = ship.longitude,
-                            lastUpdated = ship.lastUpdated
+                            lastUpdated = ship.lastUpdated,
+                            isBlocked = blockedMmsiSet.contains(ship.mmsi)
                         )
                     }.sortedBy { it.distance }
 
-                    Log.d("NearbyViewModel", "Displaying ${nearbyShipItems.size} nearby ships")
-                    _nearbyShips.value = nearbyShipItems
+                Log.d("NearbyViewModel", "Displaying ${nearbyShipItems.size} nearby ships")
+                _nearbyShips.value = nearbyShipItems
 
-                } catch (e: Exception) {
-                    Log.e("NearbyViewModel", "Exception in setupLiveDataObservation", e)
-                    _errorMessage.value = "Odottamaton virhe: ${e.message}"
-                    _nearbyShips.value = emptyList()
-                }
+            } catch (e: Exception) {
+                Log.e("NearbyViewModel", "Exception in combineSources", e)
+                _errorMessage.value = "Odottamaton virhe: ${e.message}"
+                _nearbyShips.value = emptyList()
             }
         }
-    }
-
-    fun refreshNearbyShips() {
+    }    fun refreshNearbyShips() {
         refreshFromApi()
     }
 
@@ -170,6 +178,31 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
 
     fun clearError() {
         _errorMessage.value = null
+    }
+
+    fun toggleShipBlock(mmsi: Long, isBlocked: Boolean) {
+        viewModelScope.launch {
+            try {
+                if (isBlocked) {
+                    // Block the ship
+                    val shipName = nearbyShipDao.getNearbyShip(mmsi)?.name ?: "Alus $mmsi"
+                    val blockedShip = BlockedShip(
+                        mmsi = mmsi,
+                        shipName = shipName,
+                        blockedAt = java.util.Date()
+                    )
+                    blockedShipDao.insertBlockedShip(blockedShip)
+                    Log.d("NearbyViewModel", "Blocked ship: $mmsi")
+                } else {
+                    // Unblock the ship
+                    blockedShipDao.removeBlockedShip(mmsi)
+                    Log.d("NearbyViewModel", "Unblocked ship: $mmsi")
+                }
+            } catch (e: Exception) {
+                Log.e("NearbyViewModel", "Error toggling ship block for MMSI $mmsi", e)
+                _errorMessage.value = "Virhe laivan estossa: ${e.message}"
+            }
+        }
     }
 
     private suspend fun getShipNameFromPortCalls(mmsi: Long): String? {

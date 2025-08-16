@@ -114,6 +114,20 @@ data class AlertDisplayItem(
     val alertTime: Date?, // When alert was/will be triggered (null for future alerts)
     val estimatedEventTime: Date?, // When ship arrival/departure is estimated
     val actualEventTime: Date?, // When ship actually arrived/departed (if known)
+    val isBlocked: Boolean = false
+)
+
+/**
+ * Entity for tracking blocked ships
+ */
+@Entity(
+    tableName = "blocked_ships",
+    indices = [Index(value = ["mmsi"], unique = true)]
+)
+data class BlockedShip(
+    @PrimaryKey val mmsi: Long,
+    val shipName: String,
+    val blockedAt: Date
 )
 
 /**
@@ -125,5 +139,6 @@ data class NearbyShipItem(
     val distance: Double, // Distance in kilometers
     val latitude: Double,
     val longitude: Double,
-    val lastUpdated: Date
+    val lastUpdated: Date,
+    val isBlocked: Boolean = false
 )

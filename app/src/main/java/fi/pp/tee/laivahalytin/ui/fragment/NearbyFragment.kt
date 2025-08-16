@@ -38,7 +38,9 @@ class NearbyFragment : Fragment() {
     }
 
     private fun setupRecyclerView() {
-        nearbyShipsAdapter = NearbyShipsAdapter()
+        nearbyShipsAdapter = NearbyShipsAdapter { mmsi, isBlocked ->
+            viewModel.toggleShipBlock(mmsi, isBlocked)
+        }
 
         binding.recyclerViewNearbyShips.apply {
             layoutManager = LinearLayoutManager(requireContext())

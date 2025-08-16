@@ -9,7 +9,9 @@ import fi.pp.tee.laivahalytin.data.model.NearbyShipItem
 import fi.pp.tee.laivahalytin.databinding.ItemNearbyShipBinding
 import java.text.DecimalFormat
 
-class NearbyShipsAdapter :
+class NearbyShipsAdapter(
+    private val onBlockToggle: (Long, Boolean) -> Unit
+) :
     ListAdapter<NearbyShipItem, NearbyShipsAdapter.NearbyShipViewHolder>(NearbyShipDiffCallback()) {
 
     private val distanceFormat = DecimalFormat("#.# km")
@@ -36,6 +38,19 @@ class NearbyShipsAdapter :
                 textViewShipName.text = item.name
                 textViewDistance.text = distanceFormat.format(item.distance)
                 textViewMmsi.text = "MMSI: ${item.mmsi}"
+                
+                // Set the appropriate icon based on blocked status
+                val iconRes = if (item.isBlocked) {
+                    fi.pp.tee.laivahalytin.R.drawable.ic_notifications_off
+                } else {
+                    fi.pp.tee.laivahalytin.R.drawable.ic_notifications
+                }
+                buttonToggleBlock.setImageResource(iconRes)
+                
+                // Set click listener for the button
+                buttonToggleBlock.setOnClickListener {
+                    onBlockToggle(item.mmsi, !item.isBlocked)
+                }
             }
         }
     }

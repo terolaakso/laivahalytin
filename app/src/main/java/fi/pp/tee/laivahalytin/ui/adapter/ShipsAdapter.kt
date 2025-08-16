@@ -16,7 +16,9 @@ import java.util.Locale
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.DurationUnit
 
-class ShipsAdapter :
+class ShipsAdapter(
+    private val onBlockToggle: (Long, Boolean) -> Unit
+) :
     ListAdapter<AlertDisplayItem, ShipsAdapter.ShipViewHolder>(ShipDiffCallback()) {
 
     private val dateFormat = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault())
@@ -169,6 +171,19 @@ class ShipsAdapter :
                         textViewShipName.textSize = 16f
                         textViewAlertTime.textSize = 20f
                     }
+                }
+                
+                // Set the appropriate icon based on blocked status
+                val iconRes = if (item.isBlocked) {
+                    fi.pp.tee.laivahalytin.R.drawable.ic_notifications_off
+                } else {
+                    fi.pp.tee.laivahalytin.R.drawable.ic_notifications
+                }
+                buttonToggleBlock.setImageResource(iconRes)
+                
+                // Set click listener for the button
+                buttonToggleBlock.setOnClickListener {
+                    onBlockToggle(item.mmsi, !item.isBlocked)
                 }
             }
         }

@@ -30,7 +30,8 @@ class ShipTrackingWorker(
                 alertHistoryDao = app.database.alertHistoryDao(),
                 appSettingsDao = app.database.appSettingsDao(),
                 nearbyShipDao = app.database.nearbyShipDao(),
-                portDao = app.database.portDao()
+                portDao = app.database.portDao(),
+                blockedShipDao = app.database.blockedShipDao()
             )
             
             // Check alerts for all enabled ports
