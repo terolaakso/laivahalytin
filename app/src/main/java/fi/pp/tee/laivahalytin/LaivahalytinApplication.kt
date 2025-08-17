@@ -40,13 +40,8 @@ class LaivahalytinApplication : Application() {
     // Database
     val database by lazy {
         Room.databaseBuilder(
-            applicationContext,
-            AppDatabase::class.java,
-            "laivahalytin_database"
-        ).addMigrations(
-            AppDatabase.MIGRATION_10_11
-        ).fallbackToDestructiveMigration()
-            .build()
+            applicationContext, AppDatabase::class.java, "laivahalytin_database"
+        ).addMigrations().fallbackToDestructiveMigration().build()
     }
 
     // API Service
@@ -57,30 +52,27 @@ class LaivahalytinApplication : Application() {
             level = HttpLoggingInterceptor.Level.BASIC
         }
 
-        val okHttpClient = OkHttpClient.Builder()
-            .addInterceptor(logging)
-            .connectTimeout(30, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
-            .writeTimeout(30, TimeUnit.SECONDS)
-            .addInterceptor { chain ->
-                val request = chain.request()
-                Log.d("DigitrafficAPI", "Making request to: ${request.url}")
-                try {
-                    val response = chain.proceed(request)
-                    Log.d("DigitrafficAPI", "Response code: ${response.code} for ${request.url}")
-                    response
-                } catch (e: Exception) {
-                    Log.e("DigitrafficAPI", "Network error for ${request.url}: ${e.message}", e)
-                    throw e
-                }
-            }
-            .build()
+        val okHttpClient =
+            OkHttpClient.Builder().addInterceptor(logging).connectTimeout(30, TimeUnit.SECONDS)
+                .readTimeout(30, TimeUnit.SECONDS).writeTimeout(30, TimeUnit.SECONDS)
+                .addInterceptor { chain ->
+                    val request = chain.request()
+                    Log.d("DigitrafficAPI", "Making request to: ${request.url}")
+                    try {
+                        val response = chain.proceed(request)
+                        Log.d(
+                            "DigitrafficAPI",
+                            "Response code: ${response.code} for ${request.url}"
+                        )
+                        response
+                    } catch (e: Exception) {
+                        Log.e("DigitrafficAPI", "Network error for ${request.url}: ${e.message}", e)
+                        throw e
+                    }
+                }.build()
 
-        Retrofit.Builder()
-            .baseUrl(DIGITRAFFIC_BASE_URL)
-            .client(okHttpClient)
-            .addConverterFactory(GsonConverterFactory.create())
-            .build()
+        Retrofit.Builder().baseUrl(DIGITRAFFIC_BASE_URL).client(okHttpClient)
+            .addConverterFactory(GsonConverterFactory.create()).build()
             .create(DigitrafficApiService::class.java)
     }
 
@@ -140,25 +132,17 @@ class LaivahalytinApplication : Application() {
     private fun scheduleShipTracking() {
         Log.d("LaivahalytinApp", "Scheduling ship tracking worker")
 
-        val constraints = Constraints.Builder()
-            .setRequiredNetworkType(NetworkType.CONNECTED)
-            .build()
+        val constraints =
+            Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
         val workRequest = PeriodicWorkRequestBuilder<ShipTrackingWorker>(
             15, TimeUnit.MINUTES // Check every 15 minutes (minimum interval for periodic work)
-        )
-            .setConstraints(constraints)
-            .setBackoffCriteria(
-                BackoffPolicy.LINEAR,
-                WorkRequest.MIN_BACKOFF_MILLIS,
-                TimeUnit.MILLISECONDS
-            )
-            .build()
+        ).setConstraints(constraints).setBackoffCriteria(
+                BackoffPolicy.LINEAR, WorkRequest.MIN_BACKOFF_MILLIS, TimeUnit.MILLISECONDS
+            ).build()
 
         WorkManager.getInstance(this).enqueueUniquePeriodicWork(
-            "ship_tracking_work",
-            ExistingPeriodicWorkPolicy.KEEP,
-            workRequest
+            "ship_tracking_work", ExistingPeriodicWorkPolicy.KEEP, workRequest
         )
 
         Log.d("LaivahalytinApp", "Ship tracking worker scheduled")

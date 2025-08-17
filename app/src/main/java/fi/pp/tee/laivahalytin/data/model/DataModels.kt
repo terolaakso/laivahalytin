@@ -13,8 +13,6 @@ data class Port(
     @PrimaryKey val portId: String,
     val name: String,
     val country: String,
-    val latitude: Double?,
-    val longitude: Double?,
     val isSelected: Boolean = false
 )
 
@@ -78,8 +76,6 @@ data class PortCall(
     val eventType: String, // "arrival", "departure" or "proximity"
     val estimatedTime: Date?,
     val actualTime: Date?,
-    val portAreaCode: String? = null,
-    val portAreaName: String? = null,
     val prevPort: String? = null, // Previous port ID for arriving ships
     val nextPort: String? = null  // Next port ID for departing ships
 )

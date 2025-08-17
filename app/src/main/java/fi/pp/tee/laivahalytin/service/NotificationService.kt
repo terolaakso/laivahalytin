@@ -12,6 +12,7 @@ import fi.pp.tee.laivahalytin.data.database.PortDao
 import fi.pp.tee.laivahalytin.data.model.PortCall
 import fi.pp.tee.laivahalytin.ui.MainActivity
 import kotlinx.coroutines.runBlocking
+import java.util.Locale
 
 class NotificationService(
     private val context: Context,
@@ -36,7 +37,7 @@ class NotificationService(
         }
     }
 
-    fun showShipAlert(portCall: PortCall) {
+    fun showShipAlert(portCall: PortCall, distanceKm: Double?) {
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
         }
@@ -54,13 +55,18 @@ class NotificationService(
 
         val title = "Laiva $eventString"
 
-        val portAreaInfo = portCall.portAreaName?.let { " $it" } ?: ""
-        
-        // Resolve actual port name from port ID
         val portName = resolvePortName(portCall.portId)
 
-        val content =
-            "${portCall.shipName} $eventString $portName$portAreaInfo"
+        val distance = if (distanceKm != null) " - Etäisyys sijaintiisi ${
+            String.format(
+                Locale.getDefault(),
+                "%.1f",
+                distanceKm
+            )
+        } km"
+        else ""
+
+        val content = "${portCall.shipName} $eventString $portName$distance"
 
         val bigTextStyle = NotificationCompat.BigTextStyle()
             .bigText(content)

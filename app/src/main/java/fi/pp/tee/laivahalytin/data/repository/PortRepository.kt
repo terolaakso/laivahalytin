@@ -23,18 +23,8 @@ class PortRepository(
 
     fun getSelectedPorts(): LiveData<List<Port>> = portDao.getSelectedPorts()
 
-    suspend fun getPort(portId: String): Port? = portDao.getPort(portId)
-
     suspend fun updatePortSelection(portId: String, isSelected: Boolean) {
         portDao.updatePortSelection(portId, isSelected)
-    }
-
-    suspend fun syncPortSelectionWithSettings() {
-        // Get the PortSettingsDao through the database
-        // Note: This is not ideal architecture, but it's the simplest fix for now
-        (portDao as? androidx.room.RoomDatabase)
-        // TODO: This would need the database reference or we need to inject PortSettingsDao
-        // For now, let's implement this logic in the ViewModel initialization instead
     }
 
     suspend fun refreshPorts(): Result<Unit> = withContext(Dispatchers.IO) {
@@ -86,17 +76,10 @@ class PortRepository(
     }
 
     private fun convertToPort(feature: SsnLocationFeature, isSelected: Boolean = false): Port {
-        val coordinates = feature.geometry?.coordinates
-
-        val latitude = if (coordinates != null && coordinates.size >= 2) coordinates[1] else null
-        val longitude = if (coordinates != null && coordinates.size >= 2) coordinates[0] else null
-
         return Port(
             portId = feature.properties.locode,
             name = feature.properties.locationName,
             country = feature.properties.country,
-            latitude = latitude,
-            longitude = longitude,
             isSelected = isSelected
         )
     }

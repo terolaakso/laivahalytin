@@ -228,8 +228,6 @@ class AlertService(
                             eventType = "arrival",
                             estimatedTime = arrivalTime,
                             actualTime = portAreaDetail.ata?.let { parseDate(it) },
-                            portAreaCode = portAreaDetail.portAreaCode,
-                            portAreaName = portAreaDetail.portAreaName,
                             prevPort = apiPortCall.prevPort,
                             nextPort = apiPortCall.nextPort
                         )
@@ -247,8 +245,6 @@ class AlertService(
                             eventType = "departure",
                             estimatedTime = departureTime,
                             actualTime = portAreaDetail.atd?.let { parseDate(it) },
-                            portAreaCode = portAreaDetail.portAreaCode,
-                            portAreaName = portAreaDetail.portAreaName,
                             prevPort = apiPortCall.prevPort,
                             nextPort = apiPortCall.nextPort
                         )
@@ -260,24 +256,6 @@ class AlertService(
         return portCallEntities
     }
 
-
-    /**
-     * Check alerts for a specific port
-     */
-    private suspend fun checkPortAlerts(portSettings: PortSettings) {
-        Log.d(TAG, "Checking alerts for port: ${portSettings.portId}")
-
-        try {
-            // For single port checks, use the batch method with a single port
-            checkPortAlertsBatch(listOf(portSettings))
-        } catch (e: Exception) {
-            Log.e(
-                TAG,
-                "Exception while checking alerts for port ${portSettings.portId}: ${e.message}",
-                e
-            )
-        }
-    }
 
     /**
      * Parse date string in ISO format
@@ -506,22 +484,8 @@ class AlertService(
                 } km with port call context"
             )
 
-            // Resolve port name from port ID
-            val portName = resolvePortName(portCall.portId)
-
-            // Create notification using the port call information with actual port name
-            val alertPortCall = portCall.copy(
-                portAreaName = "${portCall.portAreaName ?: portName} - Etäisyys sijaintiisi ${
-                    String.format(
-                        Locale.getDefault(),
-                        "%.1f",
-                        distanceKm
-                    )
-                } km"
-            )
-
             // Show notification
-            notificationService.showShipAlert(alertPortCall)
+            notificationService.showShipAlert(portCall, distanceKm)
 
             // Save to alert history using the port call ID to prevent duplicates
             val alertHistory = AlertHistory(
@@ -572,26 +536,16 @@ class AlertService(
 
             val syntheticPortCall = PortCall(
                 id = "location_${ship.mmsi}_${System.currentTimeMillis()}",
-                portId = "LOCATION",
                 mmsi = ship.mmsi,
                 shipName = displayName,
                 eventType = "proximity",
                 estimatedTime = Date(),
                 actualTime = null,
-                portAreaCode = "AREA",
-                portAreaName = "$displayLocation - Etäisyys sijaintiisi ${
-                    String.format(
-                        Locale.getDefault(),
-                        "%.1f",
-                        distanceKm
-                    )
-                } km"
+                portId = displayLocation
             )
 
-            // Show notification
-            notificationService.showShipAlert(syntheticPortCall)
+            notificationService.showShipAlert(syntheticPortCall, distanceKm)
 
-            // Save to alert history
             val alertHistory = AlertHistory(
                 portCallId = syntheticPortCall.id,
                 mmsi = ship.mmsi,
