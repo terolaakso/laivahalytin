@@ -3,6 +3,7 @@ package fi.pp.tee.laivahalytin
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.Context
 import android.os.Build
 import android.util.Log
 import androidx.room.Room
@@ -13,6 +14,7 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkRequest
+import java.util.concurrent.TimeUnit
 import fi.pp.tee.laivahalytin.data.database.AppDatabase
 import fi.pp.tee.laivahalytin.data.model.AppSettings
 import fi.pp.tee.laivahalytin.data.repository.PortRepository
@@ -26,7 +28,6 @@ import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
-import java.util.concurrent.TimeUnit
 
 class LaivahalytinApplication : Application() {
 
@@ -125,20 +126,93 @@ class LaivahalytinApplication : Application() {
     private fun scheduleShipTracking() {
         Log.d("LaivahalytinApp", "Scheduling ship tracking worker")
 
-        val constraints =
-            Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+        // Enhanced constraints for better background reliability
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .setRequiresBatteryNotLow(false) // Allow execution even with low battery
+            .setRequiresCharging(false) // Allow execution when not charging
+            .setRequiresDeviceIdle(false) // Allow execution when device is not idle
+            .setRequiresStorageNotLow(false) // Allow execution even with low storage
+            .build()
 
         val workRequest = PeriodicWorkRequestBuilder<ShipTrackingWorker>(
             15, TimeUnit.MINUTES // Check every 15 minutes (minimum interval for periodic work)
-        ).setConstraints(constraints).setBackoffCriteria(
-            BackoffPolicy.LINEAR, WorkRequest.MIN_BACKOFF_MILLIS, TimeUnit.MILLISECONDS
-        ).build()
+        ).setConstraints(constraints)
+            .setBackoffCriteria(
+                BackoffPolicy.EXPONENTIAL, // Use exponential backoff for better battery efficiency
+                WorkRequest.MIN_BACKOFF_MILLIS,
+                TimeUnit.MILLISECONDS
+            )
+            .addTag("ship_tracking") // Add tag for easier management
+            .build()
 
         WorkManager.getInstance(this).enqueueUniquePeriodicWork(
-            "ship_tracking_work", ExistingPeriodicWorkPolicy.KEEP, workRequest
+            "ship_tracking_work", 
+            ExistingPeriodicWorkPolicy.KEEP, // Keep existing work to avoid duplicates
+            workRequest
         )
 
         Log.d("LaivahalytinApp", "Ship tracking worker scheduled")
+    }
+
+    /**
+     * Cancel and reschedule ship tracking worker (useful for settings changes)
+     */
+    fun rescheduleShipTracking() {
+        Log.d("LaivahalytinApp", "Rescheduling ship tracking worker")
+        
+        // Cancel existing work
+        WorkManager.getInstance(this).cancelUniqueWork("ship_tracking_work")
+        
+        // Schedule new work
+        scheduleShipTracking()
+    }
+
+    /**
+     * Check if ship tracking worker is scheduled and running
+     */
+    fun isShipTrackingScheduled(): Boolean {
+        val workInfos = WorkManager.getInstance(this)
+            .getWorkInfosForUniqueWork("ship_tracking_work")
+            .get()
+        
+        return workInfos.any { !it.state.isFinished }
+    }
+
+    /**
+     * Check if the app might be affected by background restrictions
+     */
+    fun checkBackgroundRestrictions(): BackgroundStatus {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            val powerManager = getSystemService(POWER_SERVICE) as android.os.PowerManager
+            val isIgnoringBatteryOptimizations = powerManager.isIgnoringBatteryOptimizations(packageName)
+            
+            if (!isIgnoringBatteryOptimizations) {
+                return BackgroundStatus.BATTERY_OPTIMIZATION_ENABLED
+            }
+        }
+        
+        // Check if WorkManager jobs are being throttled
+        val workInfos = WorkManager.getInstance(this)
+            .getWorkInfosForUniqueWork("ship_tracking_work")
+            .get()
+            
+        val hasFailedRecently = workInfos.any { workInfo ->
+            workInfo.state == androidx.work.WorkInfo.State.FAILED ||
+            (workInfo.state == androidx.work.WorkInfo.State.ENQUEUED && workInfo.runAttemptCount > 2)
+        }
+        
+        return if (hasFailedRecently) {
+            BackgroundStatus.POSSIBLE_RESTRICTIONS
+        } else {
+            BackgroundStatus.OK
+        }
+    }
+
+    enum class BackgroundStatus {
+        OK,
+        BATTERY_OPTIMIZATION_ENABLED,
+        POSSIBLE_RESTRICTIONS
     }
 
     /**

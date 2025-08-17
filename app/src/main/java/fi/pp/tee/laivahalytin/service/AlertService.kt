@@ -296,8 +296,8 @@ class AlertService(
                 return
             }
 
-            // Get user's current location
-            val userLocation = locationService.getCurrentLocation()
+            // Get user's current location with background-friendly fallback
+            val userLocation = locationService.getCurrentLocation(allowBackgroundFallback = true)
             if (userLocation == null) {
                 Log.w(TAG, "Unable to get user location, skipping location-based alerts")
                 return

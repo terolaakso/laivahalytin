@@ -43,6 +43,9 @@ class MainActivity : AppCompatActivity() {
                 "Sijaintioikeus vaaditaan hälytysten toimintaan",
                 Snackbar.LENGTH_LONG
             ).show()
+        } else {
+            // If location permission was granted, check for background location permission
+            checkBackgroundLocationPermission()
         }
 
         if (!notificationPermissionGranted) {
@@ -51,6 +54,20 @@ class MainActivity : AppCompatActivity() {
                 "Ilmoitusoikeus vaaditaan hälytysten toimintaan",
                 Snackbar.LENGTH_LONG
             ).show()
+        }
+    }
+
+    private val requestBackgroundLocationLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        if (!isGranted) {
+            Snackbar.make(
+                binding.root,
+                "Taustasijaintioikeus parantaa hälytysten luotettavuutta",
+                Snackbar.LENGTH_LONG
+            ).setAction("Tietoa") {
+                showBackgroundLocationExplanation()
+            }.show()
         }
     }
 
@@ -106,7 +123,88 @@ class MainActivity : AppCompatActivity() {
 
         if (permissionsToRequest.isNotEmpty()) {
             requestPermissionLauncher.launch(permissionsToRequest.toTypedArray())
+        } else {
+            // If basic permissions are already granted, check background location
+            checkBackgroundLocationPermission()
         }
+    }
+
+    private fun checkBackgroundLocationPermission() {
+        // Only request background location permission on Android 10+ (API 29+)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            // First check if we already have fine location permission
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED
+            ) {
+                // Check if we need background location permission
+                if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                    != PackageManager.PERMISSION_GRANTED
+                ) {
+                    // Show explanation before requesting background location
+                    showBackgroundLocationExplanation()
+                }
+            }
+        }
+    }
+
+    private fun showBackgroundLocationExplanation() {
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("Taustasijaintioikeus")
+            .setMessage(
+                "Sovellus voi lähettää tarkempia hälytyksia, jos se saa käyttää sijaintia myös taustalla. " +
+                "Tämä mahdollistaa hälytysten toiminnan myös silloin, kun sovellus ei ole aktiivisena.\n\n" +
+                "Voit myöntää oikeuden asetuksista valitsemalla \"Salli aina\"."
+            )
+            .setPositiveButton("Myönnä oikeus") { _, _ ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    requestBackgroundLocationLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                }
+            }
+            .setNegativeButton("Ehkä myöhemmin", null)
+            .show()
+    }
+
+    /**
+     * Check if all necessary permissions are granted for optimal app functionality
+     */
+    fun hasAllOptimalPermissions(): Boolean {
+        val hasLocation = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        
+        val hasNotifications = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+        
+        val hasBackgroundLocation = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true // Not required on older versions
+        }
+        
+        return hasLocation && hasNotifications && hasBackgroundLocation
+    }
+
+    /**
+     * Check if minimum required permissions are granted
+     */
+    fun hasMinimumPermissions(): Boolean {
+        val hasLocation = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        
+        val hasNotifications = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+        
+        return hasLocation && hasNotifications
+    }
+
+    /**
+     * Manually trigger background location permission check (can be called from Settings)
+     */
+    fun requestBackgroundLocationIfNeeded() {
+        checkBackgroundLocationPermission()
     }
 
     private class MainPagerAdapter(activity: MainActivity) : FragmentStateAdapter(activity) {

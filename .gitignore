@@ -24,6 +24,8 @@
 .externalNativeBuild
 .cxx
 local.properties
+*.apk
+*.apk.idsig
 
 # Android Studio generated files
 app/release/
