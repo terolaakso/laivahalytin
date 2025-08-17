@@ -39,9 +39,12 @@ class NearbyShipsAdapter(
                 textViewDistance.text = distanceFormat.format(item.distance)
                 textViewMmsi.text = "MMSI: ${item.mmsi}"
                 
-                // Show port information if available
+                // Show port information if available, otherwise show destination
                 if (item.currentPortName != null && item.eventType != null) {
                     textViewPortInfo.text = formatPortDisplay(item)
+                    textViewPortInfo.visibility = android.view.View.VISIBLE
+                } else if (item.destination != null) {
+                    textViewPortInfo.text = item.destination
                     textViewPortInfo.visibility = android.view.View.VISIBLE
                 } else {
                     textViewPortInfo.visibility = android.view.View.GONE

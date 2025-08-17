@@ -158,5 +158,7 @@ data class NearbyShipItem(
     val prevPortName: String? = null,
     val prevPortCountry: String? = null,
     val nextPortName: String? = null,
-    val nextPortCountry: String? = null
+    val nextPortCountry: String? = null,
+    // Ship metadata information (for ships without port calls)
+    val destination: String? = null // Ship's destination from metadata
 )

@@ -122,7 +122,8 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
                         prevPortName = portCallInfo?.prevPortName,
                         prevPortCountry = portCallInfo?.prevPortCountry,
                         nextPortName = portCallInfo?.nextPortName,
-                        nextPortCountry = portCallInfo?.nextPortCountry
+                        nextPortCountry = portCallInfo?.nextPortCountry,
+                        destination = ship.destination?.takeIf { it.isNotBlank() }
                     )
                 }.sortedBy { it.distance }
 
