@@ -13,10 +13,11 @@
 ### UI Components
 - ✅ Main Activity with ViewPager2 and TabLayout
 - ✅ Three main fragments: Ports, Alerts, Settings
-- ✅ Material Design 3 theme and components
+- ✅ Material Design 3 theme and components with **proper dark mode support**
 - ✅ RecyclerView adapters for port and alert listings
 - ✅ Data binding and view binding enabled
 - ✅ **Alerts View**: Complete alerts timeline showing past and future alerts
+- ✅ **Dark Mode Support**: Proper theming with high-contrast colors and readable text
 
 ### Background Services
 - ✅ WorkManager setup for periodic background polling (every 15 minutes)
@@ -109,7 +110,8 @@ C:\Users\tero\AppData\Local\Android\Sdk\platform-tools\adb.exe install -r app-re
 
 1. **✅ Fixed: API Parsing Issue**: Corrected discharge field type from boolean to integer
 2. **✅ Implemented: Alerts Timeline View**: Complete past and future alerts display with highlighting
-3. **Test Time-Based Alerts**: Install and test the alert functionality with real port data  
+3. **✅ Fixed: Dark Mode Support**: Improved text visibility and contrast in dark theme
+4. **Test Time-Based Alerts**: Install and test the alert functionality with real port data  
 4. **Add Location Integration**: Implement GPS functionality for distance-based alerts
 5. **Implement Distance-Based Alerts**: Add location comparison logic for proximity alerts
 6. **Enhance Alert Management**: Add functionality to acknowledge and dismiss alerts

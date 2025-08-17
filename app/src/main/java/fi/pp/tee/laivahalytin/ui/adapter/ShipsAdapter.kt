@@ -109,7 +109,7 @@ class ShipsAdapter(
                                 textViewShipName.setTextColor(
                                     ContextCompat.getColor(
                                         context,
-                                        R.color.black
+                                        R.color.text_primary_light
                                     )
                                 )
                             }
@@ -125,7 +125,7 @@ class ShipsAdapter(
                                 textViewShipName.setTextColor(
                                     ContextCompat.getColor(
                                         context,
-                                        R.color.black
+                                        R.color.text_primary_light
                                     )
                                 )
                             }
@@ -141,7 +141,7 @@ class ShipsAdapter(
                                 textViewShipName.setTextColor(
                                     ContextCompat.getColor(
                                         context,
-                                        R.color.black
+                                        R.color.text_primary_light
                                     )
                                 )
                             }

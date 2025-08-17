@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Override colors for dark theme -->
+    <color name="purple_200">#FFBB86FC</color>
+    <color name="purple_500">#FFBB86FC</color>
+    <color name="purple_700">#FF3700B3</color>
+    <color name="teal_200">#FF03DAC5</color>
+    <color name="teal_700">#FF03DAC5</color>
+    <color name="black">#FFFFFFFF</color> <!-- White text in dark mode -->
+    <color name="white">#FF000000</color> <!-- Black backgrounds in dark mode -->
+    
+    <!-- Alert urgency colors - adjusted for dark mode -->
+    <color name="alert_critical">#FFEF5350</color>    <!-- Lighter red for dark backgrounds -->
+    <color name="alert_urgent">#FFFFB74D</color>      <!-- Lighter orange for dark backgrounds -->
+    <color name="alert_normal">#FF42A5F5</color>      <!-- Lighter blue for dark backgrounds -->
+    <color name="alert_past">#FFBDBDBD</color>        <!-- Lighter gray for dark backgrounds -->
+    
+    <!-- Text colors for dark mode -->
+    <color name="text_primary_light">#FFFFFFFF</color>
+    <color name="text_secondary_light">#FFBDBDBD</color>
+    
+    <!-- Chip colors for dark mode - high contrast -->
+    <color name="chip_bg_dark">#FF2D4A6B</color>    <!-- Dark blue-gray for good contrast -->
+    <color name="chip_text_dark">#FFFFFFFF</color>  <!-- Pure white text -->
+    
+    <!-- Override themed colors for dark mode -->
+    <color name="chip_background">@color/chip_bg_dark</color>
+    <color name="chip_text">@color/chip_text_dark</color>
+</resources>

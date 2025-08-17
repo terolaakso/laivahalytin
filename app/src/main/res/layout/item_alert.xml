@@ -84,7 +84,8 @@
             android:paddingHorizontal="8dp"
             android:paddingVertical="4dp"
             android:textAppearance="?attr/textAppearanceBodySmall"
-            android:textColor="?attr/colorOnPrimary"
+            android:textColor="@color/chip_text"
+            android:textStyle="bold"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintTop_toTopOf="parent"
             tools:text="Saapuminen" />

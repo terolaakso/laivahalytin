@@ -8,9 +8,23 @@
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
     
-    <!-- Alert urgency colors -->
+    <!-- Alert urgency colors for light mode -->
     <color name="alert_critical">#FFD32F2F</color>
     <color name="alert_urgent">#FFFF6F00</color>
     <color name="alert_normal">#FF1976D2</color>
     <color name="alert_past">#FF616161</color>
+    
+    <!-- Text colors for light mode -->
+    <color name="text_primary_light">#FF000000</color>
+    <color name="text_secondary_light">#FF616161</color>
+    
+    <!-- Chip colors for light mode -->
+    <color name="chip_bg_light">@color/purple_500</color>
+    <color name="chip_text_light">@color/white</color>
+    <color name="chip_bg_dark">@color/purple_700</color>    <!-- Fallback for light mode -->
+    <color name="chip_text_dark">@color/white</color>       <!-- Fallback for light mode -->
+    
+    <!-- Themed colors that work across themes -->
+    <color name="chip_background">@color/chip_bg_light</color>
+    <color name="chip_text">@color/chip_text_light</color>
 </resources>

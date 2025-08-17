@@ -1,16 +1,39 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Base application theme. -->
+    <!-- Base application theme for dark mode. -->
     <style name="Theme.Laivahälytin" parent="Theme.Material3.DayNight.NoActionBar">
-        <!-- Primary brand color. -->
+        <!-- Primary brand color for dark mode -->
         <item name="colorPrimary">@color/purple_200</item>
         <item name="colorOnPrimary">@color/black</item>
-        <!-- Secondary brand color. -->
+        <item name="colorPrimaryVariant">@color/purple_700</item>
+        
+        <!-- Secondary brand color for dark mode -->
         <item name="colorSecondary">@color/teal_200</item>
         <item name="colorOnSecondary">@color/black</item>
+        
         <!-- Tertiary colors for Material Design 3 -->
-        <item name="colorTertiary">@color/purple_700</item>
-        <!-- Status bar color. -->
-        <item name="android:statusBarColor">?attr/colorPrimary</item>
-        <!-- Customize your theme here. -->
+        <item name="colorTertiary">@color/teal_200</item>
+        <item name="colorOnTertiary">@color/black</item>
+        
+        <!-- Surface colors for dark mode -->
+        <item name="colorSurface">#FF1F1F1F</item>
+        <item name="colorOnSurface">#FFFFFFFF</item>
+        <item name="colorSurfaceVariant">#FF2A2A2A</item>
+        <item name="colorOnSurfaceVariant">#FFBDBDBD</item>
+        
+        <!-- Background colors for dark mode -->
+        <item name="android:colorBackground">#FF121212</item>
+        <item name="colorOnBackground">#FFFFFFFF</item>
+        
+        <!-- Status bar color -->
+        <item name="android:statusBarColor">?attr/colorSurface</item>
+        <item name="android:windowLightStatusBar">false</item>
+        
+        <!-- Navigation bar -->
+        <item name="android:navigationBarColor">?attr/colorSurface</item>
+        
+        <!-- Text colors -->
+        <item name="android:textColorPrimary">#FFFFFFFF</item>
+        <item name="android:textColorSecondary">#FFBDBDBD</item>
+        <item name="android:textColorTertiary">#FF9E9E9E</item>
     </style>
 </resources>
