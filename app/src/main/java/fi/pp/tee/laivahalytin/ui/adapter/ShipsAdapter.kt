@@ -51,7 +51,7 @@ class ShipsAdapter(
                     else -> item.eventType
                 }
 
-                textViewPortName.text = item.portName
+                textViewPortName.text = formatPortDisplay(item)
 
                 val now = Date()
                 val context = root.context
@@ -172,19 +172,57 @@ class ShipsAdapter(
                         textViewAlertTime.textSize = 20f
                     }
                 }
-                
+
                 // Set the appropriate icon based on blocked status
                 val iconRes = if (item.isBlocked) {
-                    fi.pp.tee.laivahalytin.R.drawable.ic_notifications_off
+                    R.drawable.ic_notifications_off
                 } else {
-                    fi.pp.tee.laivahalytin.R.drawable.ic_notifications
+                    R.drawable.ic_notifications
                 }
                 buttonToggleBlock.setImageResource(iconRes)
-                
+
                 // Set click listener for the button
                 buttonToggleBlock.setOnClickListener {
                     onBlockToggle(item.mmsi, !item.isBlocked)
                 }
+            }
+        }
+
+        private fun formatPortDisplay(item: AlertDisplayItem): String {
+            return when (item.eventType) {
+                "arrival" -> {
+                    // For arriving ships: "Previous Port (Country) - Current Port"
+                    if (item.prevPortName != null) {
+                        val prevPortWithCountry = if (item.prevPortCountry != null &&
+                            item.prevPortCountry != item.portCountry
+                        ) {
+                            "${item.prevPortName} (${item.prevPortCountry})"
+                        } else {
+                            item.prevPortName
+                        }
+                        "$prevPortWithCountry​–​${item.portName}"
+                    } else {
+                        item.portName
+                    }
+                }
+
+                "departure" -> {
+                    // For departing ships: "Current Port - Next Port (Country)"
+                    if (item.nextPortName != null) {
+                        val nextPortWithCountry = if (item.nextPortCountry != null &&
+                            item.nextPortCountry != item.portCountry
+                        ) {
+                            "${item.nextPortName} (${item.nextPortCountry})"
+                        } else {
+                            item.nextPortName
+                        }
+                        "${item.portName}​–​$nextPortWithCountry"
+                    } else {
+                        item.portName
+                    }
+                }
+
+                else -> item.portName
             }
         }
 

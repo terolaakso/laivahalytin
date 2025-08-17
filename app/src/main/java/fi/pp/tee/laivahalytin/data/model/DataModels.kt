@@ -79,7 +79,9 @@ data class PortCall(
     val estimatedTime: Date?,
     val actualTime: Date?,
     val portAreaCode: String? = null,
-    val portAreaName: String? = null
+    val portAreaName: String? = null,
+    val prevPort: String? = null, // Previous port ID for arriving ships
+    val nextPort: String? = null  // Next port ID for departing ships
 )
 
 @Entity(
@@ -110,11 +112,18 @@ data class AlertDisplayItem(
     val shipName: String,
     val portId: String,
     val portName: String,
+    val portCountry: String? = null, // Country of the current port
     val eventType: String, // "arrival" or "departure"
     val alertTime: Date?, // When alert was/will be triggered (null for future alerts)
     val estimatedEventTime: Date?, // When ship arrival/departure is estimated
     val actualEventTime: Date?, // When ship actually arrived/departed (if known)
-    val isBlocked: Boolean = false
+    val isBlocked: Boolean = false,
+    val prevPortId: String? = null, // Previous port ID for arriving ships
+    val prevPortName: String? = null, // Previous port name for arriving ships
+    val prevPortCountry: String? = null, // Previous port country for arriving ships
+    val nextPortId: String? = null, // Next port ID for departing ships
+    val nextPortName: String? = null, // Next port name for departing ships
+    val nextPortCountry: String? = null // Next port country for departing ships
 )
 
 /**

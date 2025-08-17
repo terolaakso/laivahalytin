@@ -76,6 +76,10 @@ class ShipsViewModel(application: Application) : AndroidViewModel(application) {
                 if (eventTime != null) {
                     // Calculate the alert time on current settings
                     val calculatedAlertTime = calculateAlertTime(portCall)
+                    
+                    // Resolve previous and next port names and countries from IDs
+                    val prevPort = portCall.prevPort?.let { portsMap[it] }
+                    val nextPort = portCall.nextPort?.let { portsMap[it] }
 
                     displayItems.add(
                         AlertDisplayItem(
@@ -84,11 +88,18 @@ class ShipsViewModel(application: Application) : AndroidViewModel(application) {
                             shipName = portCall.shipName,
                             portId = portCall.portId,
                             portName = port?.name ?: portCall.portId,
+                            portCountry = port?.country,
                             eventType = portCall.eventType,
                             alertTime = calculatedAlertTime,
                             estimatedEventTime = portCall.estimatedTime,
                             actualEventTime = portCall.actualTime,
-                            isBlocked = blockedMmsiSet.contains(portCall.mmsi)
+                            isBlocked = blockedMmsiSet.contains(portCall.mmsi),
+                            prevPortId = portCall.prevPort,
+                            prevPortName = prevPort?.name,
+                            prevPortCountry = prevPort?.country,
+                            nextPortId = portCall.nextPort,
+                            nextPortName = nextPort?.name,
+                            nextPortCountry = nextPort?.country
                         )
                     )
                 }

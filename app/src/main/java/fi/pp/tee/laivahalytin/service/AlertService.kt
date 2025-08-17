@@ -228,7 +228,9 @@ class AlertService(
                             estimatedTime = arrivalTime,
                             actualTime = portAreaDetail.ata?.let { parseDate(it) },
                             portAreaCode = portAreaDetail.portAreaCode,
-                            portAreaName = portAreaDetail.portAreaName
+                            portAreaName = portAreaDetail.portAreaName,
+                            prevPort = apiPortCall.prevPort,
+                            nextPort = apiPortCall.nextPort
                         )
                     )
                 }
@@ -245,7 +247,9 @@ class AlertService(
                             estimatedTime = departureTime,
                             actualTime = portAreaDetail.atd?.let { parseDate(it) },
                             portAreaCode = portAreaDetail.portAreaCode,
-                            portAreaName = portAreaDetail.portAreaName
+                            portAreaName = portAreaDetail.portAreaName,
+                            prevPort = apiPortCall.prevPort,
+                            nextPort = apiPortCall.nextPort
                         )
                     )
                 }

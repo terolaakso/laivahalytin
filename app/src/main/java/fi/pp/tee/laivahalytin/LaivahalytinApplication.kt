@@ -44,6 +44,7 @@ class LaivahalytinApplication : Application() {
             AppDatabase::class.java,
             "laivahalytin_database"
         ).addMigrations(
+            AppDatabase.MIGRATION_10_11
         ).fallbackToDestructiveMigration()
             .build()
     }

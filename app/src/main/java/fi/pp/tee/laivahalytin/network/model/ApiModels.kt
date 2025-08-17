@@ -70,11 +70,13 @@ data class ApiPortCallResponse(
 
 data class ApiPortCall(
     @SerializedName("portCallId") val portCallId: Long,
+    @SerializedName("portToVisit") val portToVisit: String? = null,
+    @SerializedName("prevPort") val prevPort: String? = null,
+    @SerializedName("nextPort") val nextPort: String? = null,
     @SerializedName("radioCallSign") val radioCallSign: String? = null,
     @SerializedName("radioCallSignType") val radioCallSignType: String? = null,
     @SerializedName("imoLloyds") val imoLloyds: Long? = null,
     @SerializedName("mmsi") val mmsi: Long,
-    @SerializedName("portCode") val portCode: String,
     @SerializedName("domesticTrafficArrival") val domesticTrafficArrival: Boolean? = null,
     @SerializedName("domesticTrafficDeparture") val domesticTrafficDeparture: Boolean? = null,
     @SerializedName("arrivalWithCargo") val arrivalWithCargo: Boolean? = null,
@@ -82,7 +84,6 @@ data class ApiPortCall(
     @SerializedName("discharge") val discharge: Int? = null, // 1=Unloads all, 2=Unloads part, 3=Does not unload, 4=Ship arriving in ballast
     @SerializedName("vesselName") val vesselName: String,
     @SerializedName("nationality") val nationality: String? = null,
-    @SerializedName("vesselSource") val vesselSource: String? = null,
     @SerializedName("agentInfo") val agentInfo: List<ApiAgentInfo>? = null,
     @SerializedName("portAreaDetails") val portAreaDetails: List<ApiPortAreaDetail>? = null,
 )
