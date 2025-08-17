@@ -16,7 +16,13 @@ data class Port(
     val isSelected: Boolean = false
 )
 
-@Entity(tableName = "port_settings")
+@Entity(
+    tableName = "port_settings",
+    indices = [
+        Index(value = ["portId"]),
+        Index(value = ["arrivalAlertEnabled", "departureAlertEnabled"])
+    ]
+)
 data class PortSettings(
     @PrimaryKey val portId: String,
     val arrivalAlertEnabled: Boolean = true,
@@ -64,7 +70,7 @@ data class NearbyShip(
     tableName = "port_calls",
     indices = [
         Index(value = ["portId"]),
-        Index(value = ["estimatedTime"]),
+        Index(value = ["mmsi"]),
         Index(value = ["portId", "estimatedTime"])
     ]
 )
@@ -84,7 +90,8 @@ data class PortCall(
     tableName = "alert_history",
     indices = [
         Index(value = ["alertTime"]),
-        Index(value = ["portCallId", "eventType"])
+        Index(value = ["portCallId", "eventType"]),
+        Index(value = ["mmsi", "eventType", "alertTime"])
     ]
 )
 data class AlertHistory(
