@@ -16,7 +16,6 @@ import androidx.work.WorkRequest
 import fi.pp.tee.laivahalytin.data.database.AppDatabase
 import fi.pp.tee.laivahalytin.data.model.AppSettings
 import fi.pp.tee.laivahalytin.data.repository.PortRepository
-import fi.pp.tee.laivahalytin.data.repository.ShipRepository
 import fi.pp.tee.laivahalytin.network.DigitrafficApiService
 import fi.pp.tee.laivahalytin.service.AlertService
 import fi.pp.tee.laivahalytin.service.ShipTrackingWorker
@@ -81,10 +80,6 @@ class LaivahalytinApplication : Application() {
         PortRepository(database.portDao(), apiService)
     }
 
-    val shipRepository by lazy {
-        ShipRepository(database.nearbyShipDao(), apiService, database.portCallDao())
-    }
-
     // Alert Service
     val alertService by lazy {
         AlertService(
@@ -105,8 +100,6 @@ class LaivahalytinApplication : Application() {
         createNotificationChannel()
         initializeAppSettings()
         scheduleShipTracking()
-
-        // Check for alerts immediately when app starts
         checkAlertsImmediately()
     }
 
@@ -138,8 +131,8 @@ class LaivahalytinApplication : Application() {
         val workRequest = PeriodicWorkRequestBuilder<ShipTrackingWorker>(
             15, TimeUnit.MINUTES // Check every 15 minutes (minimum interval for periodic work)
         ).setConstraints(constraints).setBackoffCriteria(
-                BackoffPolicy.LINEAR, WorkRequest.MIN_BACKOFF_MILLIS, TimeUnit.MILLISECONDS
-            ).build()
+            BackoffPolicy.LINEAR, WorkRequest.MIN_BACKOFF_MILLIS, TimeUnit.MILLISECONDS
+        ).build()
 
         WorkManager.getInstance(this).enqueueUniquePeriodicWork(
             "ship_tracking_work", ExistingPeriodicWorkPolicy.KEEP, workRequest

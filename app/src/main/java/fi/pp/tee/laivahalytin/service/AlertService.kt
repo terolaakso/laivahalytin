@@ -131,12 +131,9 @@ class AlertService(
 
             Log.d(TAG, "Found ${enabledPortSettings.size} ports with alerts enabled")
 
-            if (enabledPortSettings.isEmpty()) {
-                Log.d(TAG, "No ports have alerts enabled, skipping check")
-                return@withContext Result.success(Unit)
+            if (enabledPortSettings.isNotEmpty()) {
+                checkPortAlertsBatch(enabledPortSettings)
             }
-
-            checkPortAlertsBatch(enabledPortSettings)
 
             checkLocationBasedAlerts()
 
