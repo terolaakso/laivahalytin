@@ -16,6 +16,7 @@ import fi.pp.tee.laivahalytin.data.model.PortSettings
 import fi.pp.tee.laivahalytin.data.repository.ShipRepository
 import fi.pp.tee.laivahalytin.network.DigitrafficApiService
 import fi.pp.tee.laivahalytin.network.model.ApiPortCall
+import fi.pp.tee.laivahalytin.util.PortCallUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.Instant
@@ -403,11 +404,11 @@ class AlertService(
             }
 
             // Find port calls for this ship in the database
-            val portCalls = portCallDao.getPortCallsByMmsi(ship.mmsi)
+            val portCall = PortCallUtils.findNearestPortCallToCurrentTime(ship.mmsi, portCallDao)
 
-            if (portCalls.isNotEmpty()) {
+            if (portCall != null) {
                 // Handle case where port call is found
-                handleShipWithPortCall(ship, portCalls, distanceKm)
+                handleShipWithPortCall(ship, portCall, distanceKm)
             } else {
                 // Handle case where no port call is found - use ship metadata API
                 Log.d(TAG, "No port calls found for ship ${ship.mmsi}, fetching ship metadata")
@@ -424,16 +425,9 @@ class AlertService(
      */
     private suspend fun handleShipWithPortCall(
         ship: NearbyShip,
-        portCalls: List<PortCall>,
+        nearestPortCall: PortCall,
         distanceKm: Double
     ) {
-        // Find the nearest port call to current time
-        val nearestPortCall = findNearestPortCallToCurrentTime(portCalls)
-        if (nearestPortCall == null) {
-            Log.d(TAG, "No suitable port call found for ship ${ship.mmsi}")
-            return
-        }
-
         Log.d(
             TAG,
             "Found nearest port call for ship ${ship.mmsi}: ${nearestPortCall.id} at port ${nearestPortCall.portId}"
@@ -490,26 +484,6 @@ class AlertService(
         // and re-enters (ship gets inserted as new entry)
         val updatedShip = ship.copy(alertTriggered = true)
         nearbyShipDao.updateNearbyShip(updatedShip)
-    }
-
-
-    /**
-     * Find the nearest port call to current time by actual time or estimated time
-     */
-    private fun findNearestPortCallToCurrentTime(portCalls: List<PortCall>): PortCall? {
-        if (portCalls.isEmpty()) return null
-
-        val currentTime = System.currentTimeMillis()
-
-        return portCalls.minByOrNull { portCall ->
-            // Use actual time if available, otherwise estimated time
-            val relevantTime = portCall.actualTime ?: portCall.estimatedTime
-            if (relevantTime != null) {
-                kotlin.math.abs(currentTime - relevantTime.time)
-            } else {
-                Long.MAX_VALUE // Put port calls without time at the end
-            }
-        }
     }
 
     /**

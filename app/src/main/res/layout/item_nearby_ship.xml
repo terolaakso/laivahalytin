@@ -48,6 +48,21 @@
             app:layout_constraintTop_toBottomOf="@+id/textViewShipName"
             tools:text="MMSI: 230123456" />
 
+        <TextView
+            android:id="@+id/textViewPortInfo"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:layout_marginEnd="16dp"
+            android:textAppearance="?attr/textAppearanceBodySmall"
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:visibility="gone"
+            app:layout_constraintEnd_toStartOf="@+id/guidelineVertical"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/textViewMmsi"
+            tools:text="Stockholm (Sweden) - Helsinki"
+            tools:visibility="visible" />
+
         <!-- Right column with distance and bell icon -->
         <TextView
             android:id="@+id/textViewDistance"

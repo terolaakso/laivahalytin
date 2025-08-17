@@ -11,8 +11,10 @@ import fi.pp.tee.laivahalytin.LaivahalytinApplication
 import fi.pp.tee.laivahalytin.data.model.BlockedShip
 import fi.pp.tee.laivahalytin.data.model.NearbyShip
 import fi.pp.tee.laivahalytin.data.model.NearbyShipItem
+import fi.pp.tee.laivahalytin.data.model.PortCall
 import fi.pp.tee.laivahalytin.data.repository.ShipRepository
 import fi.pp.tee.laivahalytin.service.LocationService
+import fi.pp.tee.laivahalytin.util.PortCallUtils
 import kotlinx.coroutines.launch
 
 class NearbyViewModel(application: Application) : AndroidViewModel(application) {
@@ -83,12 +85,15 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
                         userLocation, ship.latitude, ship.longitude
                     )
 
+                    // Get the nearest port call for this ship (single DB query)
+                    val nearestPortCall = PortCallUtils.findNearestPortCallToCurrentTime(ship.mmsi, portCallDao)
+                    
                     // Try to get a better ship name if current name is empty
                     val displayName = when {
                         ship.name.isNotBlank() -> ship.name
                         else -> {
-                            // Try to get ship name from port calls
-                            val portCallName = getShipNameFromPortCalls(ship.mmsi)
+                            // Use ship name from the nearest port call if available
+                            val portCallName = nearestPortCall?.shipName?.takeIf { it.isNotBlank() }
                             if (portCallName != null) {
                                 // Update the ship in database with the found name
                                 updateShipNameInDatabase(ship, portCallName)
@@ -99,6 +104,9 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
                         }
                     }
 
+                    // Get port call information using the already found nearest port call
+                    val portCallInfo = getShipPortCallInfo(nearestPortCall)
+
                     NearbyShipItem(
                         mmsi = ship.mmsi,
                         name = displayName,
@@ -106,7 +114,15 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
                         latitude = ship.latitude,
                         longitude = ship.longitude,
                         lastUpdated = ship.lastUpdated,
-                        isBlocked = blockedMmsiSet.contains(ship.mmsi)
+                        isBlocked = blockedMmsiSet.contains(ship.mmsi),
+                        portCallId = portCallInfo?.portCallId,
+                        currentPortName = portCallInfo?.currentPortName,
+                        currentPortCountry = portCallInfo?.currentPortCountry,
+                        eventType = portCallInfo?.eventType,
+                        prevPortName = portCallInfo?.prevPortName,
+                        prevPortCountry = portCallInfo?.prevPortCountry,
+                        nextPortName = portCallInfo?.nextPortName,
+                        nextPortCountry = portCallInfo?.nextPortCountry
                     )
                 }.sortedBy { it.distance }
 
@@ -208,17 +224,45 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    private suspend fun getShipNameFromPortCalls(mmsi: Long): String? {
+    private suspend fun getShipPortCallInfo(portCall: PortCall?): ShipPortCallInfo? {
         return try {
-            val portCallDao = database.portCallDao()
-            val portCalls = portCallDao.getPortCallsByMmsi(mmsi)
-            // Get the most recent port call with a non-empty ship name
-            portCalls.firstOrNull { it.shipName.isNotBlank() }?.shipName
+            if (portCall != null) {
+                // Get port information
+                val portDao = database.portDao()
+                val currentPort = portDao.getPort(portCall.portId)
+                val prevPort = portCall.prevPort?.let { portDao.getPort(it) }
+                val nextPort = portCall.nextPort?.let { portDao.getPort(it) }
+                
+                ShipPortCallInfo(
+                    portCallId = portCall.id,
+                    currentPortName = currentPort?.name,
+                    currentPortCountry = currentPort?.country,
+                    eventType = portCall.eventType,
+                    prevPortName = prevPort?.name,
+                    prevPortCountry = prevPort?.country,
+                    nextPortName = nextPort?.name,
+                    nextPortCountry = nextPort?.country
+                )
+            } else {
+                null
+            }
         } catch (e: Exception) {
-            Log.w("NearbyViewModel", "Error getting ship name from port calls for MMSI $mmsi", e)
+            Log.w("NearbyViewModel", "Error getting port call info", e)
             null
         }
     }
+
+    // Data class to hold port call info for a ship
+    private data class ShipPortCallInfo(
+        val portCallId: String,
+        val currentPortName: String?,
+        val currentPortCountry: String?,
+        val eventType: String,
+        val prevPortName: String?,
+        val prevPortCountry: String?,
+        val nextPortName: String?,
+        val nextPortCountry: String?
+    )
 
     private suspend fun updateShipNameInDatabase(ship: NearbyShip, newName: String) {
         try {

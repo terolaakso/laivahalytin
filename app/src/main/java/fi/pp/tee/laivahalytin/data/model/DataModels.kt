@@ -149,5 +149,14 @@ data class NearbyShipItem(
     val latitude: Double,
     val longitude: Double,
     val lastUpdated: Date,
-    val isBlocked: Boolean = false
+    val isBlocked: Boolean = false,
+    // Port call information
+    val portCallId: String? = null,
+    val currentPortName: String? = null,
+    val currentPortCountry: String? = null,
+    val eventType: String? = null, // "arrival" or "departure"
+    val prevPortName: String? = null,
+    val prevPortCountry: String? = null,
+    val nextPortName: String? = null,
+    val nextPortCountry: String? = null
 )
