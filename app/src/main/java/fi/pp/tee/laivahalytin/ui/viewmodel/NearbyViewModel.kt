@@ -86,8 +86,9 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
                     )
 
                     // Get the nearest port call for this ship (single DB query)
-                    val nearestPortCall = PortCallUtils.findNearestPortCallToCurrentTime(ship.mmsi, portCallDao)
-                    
+                    val nearestPortCall =
+                        PortCallUtils.findNearestPortCallToCurrentTime(ship.mmsi, portCallDao)
+
                     // Try to get a better ship name if current name is empty
                     val displayName = when {
                         ship.name.isNotBlank() -> ship.name
@@ -107,6 +108,14 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
                     // Get port call information using the already found nearest port call
                     val portCallInfo = getShipPortCallInfo(nearestPortCall)
 
+                    // Try to map destination to a port name
+                    val destination = ship.destination?.let {
+                        val portDao = database.portDao()
+                        val port = portDao.getPort(it)
+                        port?.name ?: it
+                    }
+
+
                     NearbyShipItem(
                         mmsi = ship.mmsi,
                         name = displayName,
@@ -123,7 +132,7 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
                         prevPortCountry = portCallInfo?.prevPortCountry,
                         nextPortName = portCallInfo?.nextPortName,
                         nextPortCountry = portCallInfo?.nextPortCountry,
-                        destination = ship.destination?.takeIf { it.isNotBlank() }
+                        destination = destination
                     )
                 }.sortedBy { it.distance }
 
@@ -233,7 +242,7 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
                 val currentPort = portDao.getPort(portCall.portId)
                 val prevPort = portCall.prevPort?.let { portDao.getPort(it) }
                 val nextPort = portCall.nextPort?.let { portDao.getPort(it) }
-                
+
                 ShipPortCallInfo(
                     portCallId = portCall.id,
                     currentPortName = currentPort?.name,
