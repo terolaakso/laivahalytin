@@ -8,6 +8,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import fi.pp.tee.laivahalytin.LaivahalytinApplication
 import fi.pp.tee.laivahalytin.R
+import fi.pp.tee.laivahalytin.data.database.AppSettingsDao
 import fi.pp.tee.laivahalytin.data.database.PortDao
 import fi.pp.tee.laivahalytin.data.model.PortCall
 import fi.pp.tee.laivahalytin.ui.MainActivity
@@ -16,7 +17,8 @@ import java.util.Locale
 
 class NotificationService(
     private val context: Context,
-    private val portDao: PortDao
+    private val portDao: PortDao,
+    private val appSettingsDao: AppSettingsDao
 ) {
 
     private val notificationManager =
@@ -38,6 +40,13 @@ class NotificationService(
     }
 
     fun showShipAlert(portCall: PortCall, distanceKm: Double?) {
+        // Check if notifications are enabled in app settings
+        val appSettings = runBlocking { appSettingsDao.getAppSettings() }
+        if (appSettings?.notificationsEnabled != true) {
+            Log.d("NotificationService", "Notifications disabled in settings, skipping notification")
+            return
+        }
+
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
         }

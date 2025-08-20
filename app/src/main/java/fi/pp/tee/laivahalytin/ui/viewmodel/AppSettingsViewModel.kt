@@ -7,6 +7,7 @@ import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.viewModelScope
 import fi.pp.tee.laivahalytin.LaivahalytinApplication
 import fi.pp.tee.laivahalytin.data.model.AppSettings
+import fi.pp.tee.laivahalytin.service.AlarmManagerScheduler
 import kotlinx.coroutines.launch
 
 class AppSettingsViewModel(application: Application) : AndroidViewModel(application) {
@@ -47,38 +48,66 @@ class AppSettingsViewModel(application: Application) : AndroidViewModel(applicat
     fun updateNotificationsEnabled(enabled: Boolean) {
         _currentSettings.value?.let { current ->
             val updated = current.copy(notificationsEnabled = enabled)
-            saveSettings(updated)
+            // Update UI state immediately
+            _currentSettings.value = updated
+            // Save to database asynchronously
+            saveSettingsToDatabase(updated)
         }
     }
     
     fun updateBackgroundSyncEnabled(enabled: Boolean) {
         _currentSettings.value?.let { current ->
-            val updated = current.copy(backgroundSyncEnabled = enabled)
-            saveSettings(updated)
+            var updated = current.copy(backgroundSyncEnabled = enabled)
+            
+            // If background sync is being disabled, also disable notifications
+            if (!enabled && updated.notificationsEnabled) {
+                updated = updated.copy(notificationsEnabled = false)
+            }
+            
+            // Update UI state immediately
+            _currentSettings.value = updated
+            // Save to database asynchronously
+            saveSettingsToDatabase(updated)
+            
+            // Handle alarm manager based on background sync setting
+            val scheduler = AlarmManagerScheduler(getApplication())
+            if (enabled) {
+                // Start alarm manager when background sync is enabled
+                scheduler.scheduleNextAlertCheck()
+            } else {
+                // Stop alarm manager when background sync is disabled
+                scheduler.cancelAlertChecks()
+            }
         }
     }
     
     fun updateSyncInterval(minutes: Int) {
         _currentSettings.value?.let { current ->
             val updated = current.copy(syncIntervalMinutes = minutes)
-            saveSettings(updated)
+            // Update UI state immediately
+            _currentSettings.value = updated
+            // Save to database asynchronously
+            saveSettingsToDatabase(updated)
         }
     }
     
     fun updateAlertDistance(distanceKm: Double) {
         _currentSettings.value?.let { current ->
             val updated = current.copy(alertDistanceKm = distanceKm)
-            saveSettings(updated)
+            // Update UI state immediately
+            _currentSettings.value = updated
+            // Save to database asynchronously
+            saveSettingsToDatabase(updated)
         }
     }
     
-    private fun saveSettings(settings: AppSettings) {
+    private fun saveSettingsToDatabase(settings: AppSettings) {
         viewModelScope.launch {
             try {
                 appSettingsDao.updateAppSettings(settings)
-                _currentSettings.value = settings
             } catch (e: Exception) {
                 // Handle error silently or log it
+                // If database save fails, we could revert _currentSettings.value here
             }
         }
     }

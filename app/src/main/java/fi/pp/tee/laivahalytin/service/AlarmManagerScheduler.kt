@@ -73,4 +73,20 @@ class AlarmManagerScheduler(private val context: Context) {
             true
         }
     }
+
+    /**
+     * Cancel any existing scheduled alert checks
+     */
+    fun cancelAlertChecks() {
+        val intent = Intent(context, AlertCheckReceiver::class.java)
+        val pendingIntent = PendingIntent.getBroadcast(
+            context,
+            REQUEST_CODE_ALERT_CHECK,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        
+        alarmManager.cancel(pendingIntent)
+        Log.d(TAG, "Cancelled scheduled alert checks")
+    }
 }

@@ -75,6 +75,14 @@ class SettingsFragment : Fragment() {
         binding.switchNotifications.isChecked = settings.notificationsEnabled
         binding.switchBackgroundSync.isChecked = settings.backgroundSyncEnabled
 
+        // Disable notifications switch if background sync is off
+        binding.switchNotifications.isEnabled = settings.backgroundSyncEnabled
+        if (!settings.backgroundSyncEnabled) {
+            binding.switchNotifications.alpha = 0.5f
+        } else {
+            binding.switchNotifications.alpha = 1.0f
+        }
+
         // Update sync interval slider
         binding.sliderSyncInterval.value = settings.syncIntervalMinutes.toFloat()
         binding.textViewSyncInterval.text = "${settings.syncIntervalMinutes} minuuttia"
@@ -105,6 +113,7 @@ class SettingsFragment : Fragment() {
         // Background sync switch
         binding.switchBackgroundSync.setOnCheckedChangeListener { _, isChecked ->
             if (!isUpdatingUI) {
+                // Let the ViewModel handle all the logic - it will update notifications automatically
                 viewModel.updateBackgroundSyncEnabled(isChecked)
             }
         }

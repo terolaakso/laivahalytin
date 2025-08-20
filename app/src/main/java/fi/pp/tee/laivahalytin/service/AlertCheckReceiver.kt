@@ -29,6 +29,14 @@ class AlertCheckReceiver : BroadcastReceiver() {
             try {
                 val app = context.applicationContext as LaivahalytinApplication
                 
+                // Check if background sync is enabled before proceeding
+                val appSettings = app.database.appSettingsDao().getAppSettings()
+                if (appSettings?.backgroundSyncEnabled != true) {
+                    Log.d(TAG, "Background sync disabled in settings, stopping alarm cycle")
+                    // Don't schedule next check - alarm cycle will be stopped until background sync is re-enabled
+                    return@launch
+                }
+                
                 // Perform the alert check
                 val result = app.alertService.checkAllPortAlerts()
                 

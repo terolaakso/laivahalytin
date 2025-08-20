@@ -37,7 +37,7 @@ class AlertService(
     private val blockedShipDao: BlockedShipDao
 ) {
 
-    private val notificationService = NotificationService(context, portDao)
+    private val notificationService = NotificationService(context, portDao, appSettingsDao)
     private val locationService = LocationService(context)
     private val shipRepository = ShipRepository(nearbyShipDao, apiService, portCallDao)
 

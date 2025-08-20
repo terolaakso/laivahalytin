@@ -29,9 +29,9 @@ class AlertServiceTest {
             portCallDao = app.database.portCallDao(),
             alertHistoryDao = app.database.alertHistoryDao(),
             appSettingsDao = app.database.appSettingsDao(),
-            shipLocationDao = app.database.shipLocationDao(),
-            shipInRadiusDao = app.database.shipInRadiusDao(),
-            portDao = app.database.portDao()
+            nearbyShipDao = app.database.nearbyShipDao(),
+            portDao = app.database.portDao(),
+            blockedShipDao = app.database.blockedShipDao()
         )
     }
     

@@ -116,11 +116,23 @@ class LaivahalytinApplication : Application() {
 
     /**
      * Schedule alerts using AlarmManager - the most reliable method for time-critical tasks
+     * Only schedules if background sync is enabled
      */
     private fun scheduleAlarmManagerAlerts() {
-        Log.d("LaivahalytinApp", "Scheduling AlarmManager-based alerts")
-        val scheduler = AlarmManagerScheduler(this)
-        scheduler.scheduleNextAlertCheck()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val appSettings = database.appSettingsDao().getAppSettings()
+                if (appSettings?.backgroundSyncEnabled == true) {
+                    Log.d("LaivahalytinApp", "Background sync enabled, scheduling AlarmManager-based alerts")
+                    val scheduler = AlarmManagerScheduler(this@LaivahalytinApplication)
+                    scheduler.scheduleNextAlertCheck()
+                } else {
+                    Log.d("LaivahalytinApp", "Background sync disabled, not scheduling alarms")
+                }
+            } catch (e: Exception) {
+                Log.e("LaivahalytinApp", "Error checking background sync setting for alarm scheduling", e)
+            }
+        }
     }
 
     /**
@@ -174,6 +186,26 @@ class LaivahalytinApplication : Application() {
                 alertService.checkPortAlertsByCode(portCode)
             } catch (e: Exception) {
                 Log.e("LaivahalytinApp", "Error checking alerts for port $portCode", e)
+            }
+        }
+    }
+
+    /**
+     * Restart alarm manager alerts (useful when background sync is re-enabled)
+     */
+    fun restartAlarmManagerAlerts() {
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val appSettings = database.appSettingsDao().getAppSettings()
+                if (appSettings?.backgroundSyncEnabled == true) {
+                    Log.d("LaivahalytinApp", "Restarting AlarmManager-based alerts")
+                    val scheduler = AlarmManagerScheduler(this@LaivahalytinApplication)
+                    scheduler.scheduleNextAlertCheck()
+                } else {
+                    Log.d("LaivahalytinApp", "Background sync still disabled, not restarting alarms")
+                }
+            } catch (e: Exception) {
+                Log.e("LaivahalytinApp", "Error restarting alarm manager alerts", e)
             }
         }
     }
