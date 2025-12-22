@@ -57,7 +57,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:text="Päivitystiheys"
+                    android:text="Lähistöllä olevien alusten päivitystiheys"
                     android:textAppearance="?attr/textAppearanceBodyMedium" />
 
                 <com.google.android.material.slider.Slider
@@ -74,6 +74,14 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="5 minuuttia"
+                    android:textAppearance="?attr/textAppearanceBodySmall"
+                    android:textColor="?attr/colorOnSurfaceVariant" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="Satamalähdöt ja saapumiset päivitetään kiinteällä 15 minuutin välillä."
                     android:textAppearance="?attr/textAppearanceBodySmall"
                     android:textColor="?attr/colorOnSurfaceVariant" />
 

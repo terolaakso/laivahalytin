@@ -19,7 +19,7 @@
             android:layout_width="24dp"
             android:layout_height="24dp"
             android:src="@drawable/ic_location_pin"
-            android:tint="?attr/colorPrimary"
+            app:tint="?attr/colorPrimary"
             android:visibility="gone"
             android:contentDescription="@string/ship_selected_indicator"
             app:layout_constraintStart_toStartOf="parent"

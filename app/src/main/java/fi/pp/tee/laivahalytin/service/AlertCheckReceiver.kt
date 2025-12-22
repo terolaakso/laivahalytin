@@ -12,15 +12,22 @@ import kotlinx.coroutines.launch
 /**
  * BroadcastReceiver that handles alarm-triggered alert checks
  * Similar to how alarm clock apps wake up and trigger alarms
+ *
+ * Handles two separate polling actions:
+ * - ACTION_CHECK_PORT_CALLS: Polls port calls (fixed 15-min interval)
+ * - ACTION_CHECK_NEARBY_SHIPS: Polls nearby ships (configurable interval)
  */
 class AlertCheckReceiver : BroadcastReceiver() {
     
     companion object {
         private const val TAG = "AlertCheckReceiver"
+        const val ACTION_CHECK_PORT_CALLS = "fi.pp.tee.laivahalytin.CHECK_PORT_CALLS"
+        const val ACTION_CHECK_NEARBY_SHIPS = "fi.pp.tee.laivahalytin.CHECK_NEARBY_SHIPS"
     }
     
     override fun onReceive(context: Context, intent: Intent) {
-        Log.i(TAG, "Alarm-triggered alert check received")
+        val action = intent.action
+        Log.i(TAG, "Alarm-triggered action received: $action")
         
         // Use goAsync() to allow background work in receiver
         val pendingResult = goAsync()
@@ -33,30 +40,72 @@ class AlertCheckReceiver : BroadcastReceiver() {
                 val appSettings = app.database.appSettingsDao().getAppSettings()
                 if (appSettings?.backgroundSyncEnabled != true) {
                     Log.d(TAG, "Background sync disabled in settings, stopping alarm cycle")
-                    // Don't schedule next check - alarm cycle will be stopped until background sync is re-enabled
                     return@launch
                 }
                 
-                // Perform the alert check
-                val result = app.alertService.checkAllPortAlerts()
-                
-                if (result.isSuccess) {
-                    Log.d(TAG, "Alarm-triggered alert check completed successfully")
-                } else {
-                    Log.w(TAG, "Alarm-triggered alert check failed: ${result.exceptionOrNull()?.message}")
+                // Handle the specific polling action
+                when (action) {
+                    ACTION_CHECK_PORT_CALLS -> {
+                        Log.d(TAG, "Processing port calls polling")
+                        val result = app.alertService.checkPortCalls()
+                        if (result.isSuccess) {
+                            Log.d(TAG, "Port calls polling completed successfully")
+                        } else {
+                            Log.w(TAG, "Port calls polling failed: ${result.exceptionOrNull()?.message}")
+                        }
+                        // Reschedule port calls polling
+                        val scheduler = AlarmManagerScheduler(context)
+                        scheduler.schedulePortCallsPolling()
+                    }
+                    ACTION_CHECK_NEARBY_SHIPS -> {
+                        Log.d(TAG, "Processing nearby ships polling")
+                        val result = app.alertService.checkLocationBasedAlerts()
+                        if (result.isSuccess) {
+                            Log.d(TAG, "Nearby ships polling completed successfully")
+                        } else {
+                            Log.w(TAG, "Nearby ships polling failed: ${result.exceptionOrNull()?.message}")
+                        }
+                        // Reschedule nearby ships polling with current interval
+                        val scheduler = AlarmManagerScheduler(context)
+                        val interval = appSettings?.syncIntervalMinutes ?: 15
+                        scheduler.scheduleNearbyShipsPolling(interval)
+                    }
+                    else -> {
+                        // Legacy: if no action specified, run the old combined check
+                        Log.d(TAG, "No specific action, running legacy combined check")
+                        val result = app.alertService.checkAllPortAlerts()
+                        if (result.isSuccess) {
+                            Log.d(TAG, "Legacy combined check completed successfully")
+                        } else {
+                            Log.w(TAG, "Legacy combined check failed: ${result.exceptionOrNull()?.message}")
+                        }
+                        // Schedule both separate checks
+                        val scheduler = AlarmManagerScheduler(context)
+                        scheduler.scheduleNextAlertCheck()
+                    }
                 }
                 
-                // Schedule the next check (like alarm clocks do)
-                val scheduler = AlarmManagerScheduler(context)
-                scheduler.scheduleNextAlertCheck()
-                
             } catch (e: Exception) {
-                Log.e(TAG, "Error during alarm-triggered alert check", e)
+                Log.e(TAG, "Error during alarm-triggered action", e)
                 
-                // Still schedule next check even if this one failed
+                // Still schedule next checks even if this one failed
                 try {
+                    val app = context.applicationContext as LaivahalytinApplication
                     val scheduler = AlarmManagerScheduler(context)
-                    scheduler.scheduleNextAlertCheck()
+                    
+                    when (intent.action) {
+                        ACTION_CHECK_PORT_CALLS -> {
+                            scheduler.schedulePortCallsPolling()
+                        }
+                        ACTION_CHECK_NEARBY_SHIPS -> {
+                            val appSettings = app.database.appSettingsDao().getAppSettings()
+                            val interval = appSettings?.syncIntervalMinutes ?: 15
+                            scheduler.scheduleNearbyShipsPolling(interval)
+                        }
+                        else -> {
+                            scheduler.scheduleNextAlertCheck()
+                        }
+                    }
                 } catch (scheduleError: Exception) {
                     Log.e(TAG, "Failed to schedule next check", scheduleError)
                 }

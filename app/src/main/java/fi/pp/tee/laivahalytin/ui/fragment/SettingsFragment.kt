@@ -133,6 +133,10 @@ class SettingsFragment : Fragment() {
                 val minutes = value.toInt()
                 binding.textViewSyncInterval.text = "$minutes minuuttia"
                 viewModel.updateSyncInterval(minutes)
+                
+                // Reschedule nearby ships polling with new interval
+                val scheduler = AlarmManagerScheduler(requireContext())
+                scheduler.scheduleNearbyShipsPolling(minutes)
             }
         }
 
@@ -223,11 +227,15 @@ class SettingsFragment : Fragment() {
         val app = context.applicationContext as LaivahalytinApplication
 
         try {
+            val appSettings = app.database.appSettingsDao().getAppSettingsSyncBlocking()
+            val nearbyShipsInterval = appSettings?.syncIntervalMinutes ?: 15
+            
             val message = buildString {
                 appendLine("⏰ AlarmManager Status:")
                 appendLine()
                 appendLine("✅ Luotettava ajastus käytössä")
-                appendLine("🔔 Hälytykset tarkistetaan 15 minuutin välein")
+                appendLine("📊 Satamalähdöt ja saapumiset: 15 minuutin välein (kiinteä)")
+                appendLine("🚢 Lähistöllä olevat alukset: $nearbyShipsInterval minuutin välein (asetettava)")
                 appendLine("💤 Toimii myös lepotilassa")
 
                 if (scheduler.canScheduleExactAlarms()) {
@@ -239,8 +247,6 @@ class SettingsFragment : Fragment() {
                 val backgroundStatus = app.checkBackgroundRestrictions()
                 appendLine()
                 appendLine("Taustakäsittelyn tila: $backgroundStatus")
-                appendLine()
-                appendLine("Seuraava tarkistus: noin 15 minuutin kuluttua")
             }
 
             MaterialAlertDialogBuilder(context)

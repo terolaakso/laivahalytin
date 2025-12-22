@@ -162,6 +162,9 @@ interface AppSettingsDao {
     @Query("SELECT * FROM app_settings WHERE id = 1")
     fun getAppSettingsLive(): LiveData<AppSettings?>
 
+    @Query("SELECT * FROM app_settings WHERE id = 1")
+    fun getAppSettingsSyncBlocking(): AppSettings?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAppSettings(settings: AppSettings)
 

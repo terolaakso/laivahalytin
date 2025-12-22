@@ -119,11 +119,42 @@ class AlertService(
     }
 
     /**
-     * Check alerts for all ports that have monitoring enabled
+     * Check alerts for all ports that have monitoring enabled (combined for backwards compatibility)
      */
     suspend fun checkAllPortAlerts(): Result<Unit> = withContext(Dispatchers.IO) {
         return@withContext try {
-            Log.d(TAG, "Starting alert check for all ports")
+            Log.d(TAG, "Starting combined alert check (port calls + location-based)")
+
+            // Perform port calls polling
+            val portCallsResult = checkPortCalls()
+            
+            // Perform location-based alerts check
+            val locationResult = checkLocationBasedAlerts()
+
+            Log.d(TAG, "Completed combined alert check")
+            
+            // Return failure if either failed
+            if (portCallsResult.isFailure) {
+                return@withContext portCallsResult
+            }
+            if (locationResult.isFailure) {
+                return@withContext locationResult
+            }
+            
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.e(TAG, "Error in checkAllPortAlerts: ${e.message}", e)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Poll port calls for all enabled ports (fixed 15-minute interval)
+     * This method is called separately from nearby ships polling
+     */
+    suspend fun checkPortCalls(): Result<Unit> = withContext(Dispatchers.IO) {
+        return@withContext try {
+            Log.d(TAG, "Starting port calls polling")
 
             // Get all port settings that have at least one alert enabled
             val allPortSettings = portSettingsDao.getAllPortSettings()
@@ -131,18 +162,32 @@ class AlertService(
                 settings.arrivalAlertEnabled || settings.departureAlertEnabled
             }
 
-            Log.d(TAG, "Found ${enabledPortSettings.size} ports with alerts enabled")
+            Log.d(TAG, "Found ${enabledPortSettings.size} ports with alerts enabled for polling")
 
             if (enabledPortSettings.isNotEmpty()) {
                 checkPortAlertsBatch(enabledPortSettings)
             }
 
-            checkLocationBasedAlerts()
-
-            Log.d(TAG, "Completed alert check for all ports")
+            Log.d(TAG, "Completed port calls polling")
             Result.success(Unit)
         } catch (e: Exception) {
-            Log.e(TAG, "Error in checkAllPortAlerts: ${e.message}", e)
+            Log.e(TAG, "Error in port calls polling: ${e.message}", e)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Check location-based alerts for ships within configured radius (configurable interval)
+     * This method is called separately from port calls polling
+     */
+    suspend fun checkLocationBasedAlerts(): Result<Unit> = withContext(Dispatchers.IO) {
+        return@withContext try {
+            Log.d(TAG, "Starting location-based alerts polling")
+            checkLocationBasedAlertsInternal()
+            Log.d(TAG, "Completed location-based alerts polling")
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.e(TAG, "Error in location-based alerts polling: ${e.message}", e)
             Result.failure(e)
         }
     }
@@ -255,7 +300,6 @@ class AlertService(
         return portCallEntities
     }
 
-
     /**
      * Parse date string in ISO format
      */
@@ -277,9 +321,9 @@ class AlertService(
     }
 
     /**
-     * Check location-based alerts for ships within configured radius
+     * Internal method to check location-based alerts for ships within configured radius
      */
-    private suspend fun checkLocationBasedAlerts() {
+    private suspend fun checkLocationBasedAlertsInternal() {
         Log.d(TAG, "Starting location-based alert check")
 
         try {
