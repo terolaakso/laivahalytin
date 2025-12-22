@@ -7,6 +7,7 @@ import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.viewModelScope
 import fi.pp.tee.laivahalytin.LaivahalytinApplication
 import fi.pp.tee.laivahalytin.data.model.AppSettings
+import fi.pp.tee.laivahalytin.data.model.NearbyShip
 import fi.pp.tee.laivahalytin.service.AlarmManagerScheduler
 import kotlinx.coroutines.launch
 
@@ -14,12 +15,16 @@ class AppSettingsViewModel(application: Application) : AndroidViewModel(applicat
     
     private val app = application as LaivahalytinApplication
     private val appSettingsDao = app.database.appSettingsDao()
+    private val nearbyShipDao = app.database.nearbyShipDao()
     
     private val _currentSettings = MutableLiveData<AppSettings>()
     val currentSettings: LiveData<AppSettings> = _currentSettings
     
     private val _isLoading = MutableLiveData<Boolean>()
     val isLoading: LiveData<Boolean> = _isLoading
+    
+    private val _selectedShip = MutableLiveData<NearbyShip?>()
+    val selectedShip: LiveData<NearbyShip?> = _selectedShip
     
     init {
         loadAppSettings()
@@ -36,11 +41,27 @@ class AppSettingsViewModel(application: Application) : AndroidViewModel(applicat
                     appSettingsDao.insertAppSettings(settings)
                 }
                 _currentSettings.value = settings!!
+                
+                // Load selected ship details if one is selected
+                settings?.selectedShipMmsi?.let { mmsi ->
+                    loadSelectedShip(mmsi)
+                }
             } catch (e: Exception) {
                 // If there's an error, use default settings
                 _currentSettings.value = AppSettings()
             } finally {
                 _isLoading.value = false
+            }
+        }
+    }
+    
+    private fun loadSelectedShip(mmsi: Long) {
+        viewModelScope.launch {
+            try {
+                val ship = nearbyShipDao.getNearbyShip(mmsi)
+                _selectedShip.value = ship
+            } catch (e: Exception) {
+                _selectedShip.value = null
             }
         }
     }
@@ -99,6 +120,45 @@ class AppSettingsViewModel(application: Application) : AndroidViewModel(applicat
             // Save to database asynchronously
             saveSettingsToDatabase(updated)
         }
+    }
+    
+    fun setUseShipAsLocation(useShip: Boolean) {
+        _currentSettings.value?.let { current ->
+            // If disabling ship location, clear selected ship
+            val mmsi = if (useShip) current.selectedShipMmsi else null
+            val updated = current.copy(useShipAsLocation = useShip, selectedShipMmsi = mmsi)
+            // Update UI state immediately
+            _currentSettings.value = updated
+            // Save to database asynchronously
+            saveSettingsToDatabase(updated)
+            
+            // Clear selected ship if disabling
+            if (!useShip) {
+                _selectedShip.value = null
+            }
+        }
+    }
+    
+    fun setSelectedShipMmsi(mmsi: Long?) {
+        _currentSettings.value?.let { current ->
+            val updated = current.copy(selectedShipMmsi = mmsi)
+            // Update UI state immediately
+            _currentSettings.value = updated
+            // Save to database asynchronously
+            saveSettingsToDatabase(updated)
+            
+            // Load ship details
+            if (mmsi != null) {
+                loadSelectedShip(mmsi)
+            } else {
+                _selectedShip.value = null
+            }
+        }
+    }
+    
+    fun clearSelectedShip() {
+        setSelectedShipMmsi(null)
+        setUseShipAsLocation(false)
     }
     
     private fun saveSettingsToDatabase(settings: AppSettings) {

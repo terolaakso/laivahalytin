@@ -167,6 +167,15 @@ interface AppSettingsDao {
 
     @Update
     suspend fun updateAppSettings(settings: AppSettings)
+
+    @Query("UPDATE app_settings SET useShipAsLocation = :useShip WHERE id = 1")
+    suspend fun setUseShipAsLocation(useShip: Boolean)
+
+    @Query("UPDATE app_settings SET selectedShipMmsi = :mmsi WHERE id = 1")
+    suspend fun setSelectedShipMmsi(mmsi: Long?)
+
+    @Query("SELECT selectedShipMmsi FROM app_settings WHERE id = 1")
+    suspend fun getSelectedShipMmsi(): Long?
 }
 
 @Dao

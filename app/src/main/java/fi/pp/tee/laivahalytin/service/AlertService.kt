@@ -13,6 +13,7 @@ import fi.pp.tee.laivahalytin.data.model.AlertHistory
 import fi.pp.tee.laivahalytin.data.model.NearbyShip
 import fi.pp.tee.laivahalytin.data.model.PortCall
 import fi.pp.tee.laivahalytin.data.model.PortSettings
+import fi.pp.tee.laivahalytin.data.repository.LocationRepository
 import fi.pp.tee.laivahalytin.data.repository.ShipRepository
 import fi.pp.tee.laivahalytin.network.DigitrafficApiService
 import fi.pp.tee.laivahalytin.network.model.ApiPortCall
@@ -39,7 +40,8 @@ class AlertService(
 
     private val notificationService = NotificationService(context, portDao, appSettingsDao)
     private val locationService = LocationService(context)
-    private val shipRepository = ShipRepository(nearbyShipDao, apiService, portCallDao)
+    private val shipRepository = ShipRepository(nearbyShipDao, apiService, portCallDao, appSettingsDao)
+    private val locationRepository = LocationRepository(context, appSettingsDao, nearbyShipDao, shipRepository)
 
     companion object {
         private const val TAG = "AlertService"
@@ -296,22 +298,28 @@ class AlertService(
                 return
             }
 
-            // Get user's current location with background-friendly fallback
-            val userLocation = locationService.getCurrentLocation(allowBackgroundFallback = true)
-            if (userLocation == null) {
-                Log.w(TAG, "Unable to get user location, skipping location-based alerts")
+            // Get current location (GPS or ship-based depending on settings)
+            val currentLocation = locationRepository.getCurrentLocationForAlerts()
+            if (currentLocation == null) {
+                Log.w(TAG, "Unable to get current location (GPS or ship-based), skipping location-based alerts")
                 return
             }
 
+            // Log which location mode is active
+            val locationMode = if (appSettings.useShipAsLocation && appSettings.selectedShipMmsi != null) {
+                "ship (MMSI: ${appSettings.selectedShipMmsi})"
+            } else {
+                "GPS"
+            }
             Log.d(
                 TAG,
-                "User location: ${userLocation.latitude}, ${userLocation.longitude}, radius: $radiusKm km"
+                "Using $locationMode location: ${currentLocation.first}, ${currentLocation.second}, radius: $radiusKm km"
             )
 
             // Query ships within radius from the API
             val result = shipRepository.refreshShipLocationsByArea(
-                userLocation.latitude,
-                userLocation.longitude,
+                currentLocation.first,
+                currentLocation.second,
                 radiusKm
             )
 
@@ -338,7 +346,7 @@ class AlertService(
             }
 
             for (ship in nearbyShips) {
-                checkShipLocationAlert(ship, userLocation, radiusKm)
+                checkShipLocationAlert(ship, currentLocation, radiusKm)
             }
 
             Log.d(TAG, "Completed location-based alert check")
@@ -353,7 +361,7 @@ class AlertService(
      */
     private suspend fun checkShipLocationAlert(
         ship: NearbyShip,
-        userLocation: LocationService.UserLocation,
+        currentLocation: Pair<Double, Double>,
         radiusKm: Double
     ) {
         try {
@@ -364,8 +372,9 @@ class AlertService(
             }
 
             // Calculate actual distance to ship
-            val distanceKm = locationService.calculateDistanceToShip(
-                userLocation,
+            val distanceKm = locationService.calculateDistance(
+                currentLocation.first,
+                currentLocation.second,
                 ship.latitude,
                 ship.longitude
             )

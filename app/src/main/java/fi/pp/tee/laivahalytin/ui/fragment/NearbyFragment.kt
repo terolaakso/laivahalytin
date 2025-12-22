@@ -7,10 +7,15 @@ import android.view.ViewGroup
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.recyclerview.widget.LinearLayoutManager
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
+import fi.pp.tee.laivahalytin.R
 import fi.pp.tee.laivahalytin.databinding.FragmentNearbyBinding
+import fi.pp.tee.laivahalytin.databinding.DialogSelectShipLocationBinding
+import fi.pp.tee.laivahalytin.data.model.NearbyShipItem
 import fi.pp.tee.laivahalytin.ui.adapter.NearbyShipsAdapter
 import fi.pp.tee.laivahalytin.ui.viewmodel.NearbyViewModel
+import java.text.DecimalFormat
 
 class NearbyFragment : Fragment() {
 
@@ -19,6 +24,7 @@ class NearbyFragment : Fragment() {
 
     private lateinit var nearbyShipsAdapter: NearbyShipsAdapter
     private val viewModel: NearbyViewModel by viewModels()
+    private val distanceFormat = DecimalFormat("#.# km")
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -38,9 +44,14 @@ class NearbyFragment : Fragment() {
     }
 
     private fun setupRecyclerView() {
-        nearbyShipsAdapter = NearbyShipsAdapter { mmsi, isBlocked ->
-            viewModel.toggleShipBlock(mmsi, isBlocked)
-        }
+        nearbyShipsAdapter = NearbyShipsAdapter(
+            onBlockToggle = { mmsi, isBlocked ->
+                viewModel.toggleShipBlock(mmsi, isBlocked)
+            },
+            onShipSelected = { ship ->
+                showShipSelectionDialog(ship)
+            }
+        )
 
         binding.recyclerViewNearbyShips.apply {
             layoutManager = LinearLayoutManager(requireContext())
@@ -78,6 +89,11 @@ class NearbyFragment : Fragment() {
                 viewModel.clearError()
             }
         }
+
+        // Update adapter when selected ship changes
+        viewModel.selectedShipMmsi.observe(viewLifecycleOwner) { selectedMmsi ->
+            nearbyShipsAdapter.setSelectedShip(selectedMmsi)
+        }
     }
 
     private fun updateEmptyState(isEmpty: Boolean) {
@@ -87,6 +103,90 @@ class NearbyFragment : Fragment() {
         } else {
             binding.textViewNoNearbyShips.visibility = View.GONE
             binding.recyclerViewNearbyShips.visibility = View.VISIBLE
+        }
+    }
+
+    /**
+     * Show dialog asking user to confirm ship selection as location
+     */
+    private fun showShipSelectionDialog(ship: NearbyShipItem) {
+        val dialogBinding = DialogSelectShipLocationBinding.inflate(
+            LayoutInflater.from(requireContext())
+        )
+
+        // Fill in the ship information
+        dialogBinding.apply {
+            textViewShipNameDialog.text = ship.name
+            textViewMmsiDialog.text = "MMSI: ${ship.mmsi}"
+            textViewDistanceDialog.text = "${getString(R.string.distance)}: ${distanceFormat.format(ship.distance)}"
+
+            // Show port info if available
+            if (ship.currentPortName != null && ship.eventType != null) {
+                val portDisplay = formatPortDisplay(ship)
+                textViewPortInfoDialog.text = portDisplay
+                textViewPortInfoDialog.visibility = View.VISIBLE
+            } else if (ship.destination != null) {
+                textViewPortInfoDialog.text = ship.destination
+                textViewPortInfoDialog.visibility = View.VISIBLE
+            } else {
+                textViewPortInfoDialog.visibility = View.GONE
+            }
+        }
+
+        val dialog = MaterialAlertDialogBuilder(requireContext())
+            .setView(dialogBinding.root)
+            .create()
+
+        dialogBinding.buttonCancel.setOnClickListener {
+            dialog.dismiss()
+        }
+
+        dialogBinding.buttonConfirm.setOnClickListener {
+            viewModel.selectShipAsLocation(ship)
+            dialog.dismiss()
+            Snackbar.make(
+                binding.root,
+                "${ship.name} valittu - etäisyyshälytykset käyttävät laivan sijaintia",
+                Snackbar.LENGTH_LONG
+            ).show()
+        }
+
+        dialog.show()
+    }
+
+    private fun formatPortDisplay(ship: NearbyShipItem): String {
+        return when (ship.eventType) {
+            "arrival" -> {
+                // For arriving ships: "Previous Port (Country) - Current Port"
+                if (ship.prevPortName != null) {
+                    val prevPortWithCountry = if (ship.prevPortCountry != null &&
+                        ship.prevPortCountry != ship.currentPortCountry
+                    ) {
+                        "${ship.prevPortName} (${ship.prevPortCountry})"
+                    } else {
+                        ship.prevPortName
+                    }
+                    "$prevPortWithCountry–${ship.currentPortName}"
+                } else {
+                    ship.currentPortName ?: ""
+                }
+            }
+            "departure" -> {
+                // For departing ships: "Current Port - Next Port (Country)"
+                if (ship.nextPortName != null) {
+                    val nextPortWithCountry = if (ship.nextPortCountry != null &&
+                        ship.nextPortCountry != ship.currentPortCountry
+                    ) {
+                        "${ship.nextPortName} (${ship.nextPortCountry})"
+                    } else {
+                        ship.nextPortName
+                    }
+                    "${ship.currentPortName}–$nextPortWithCountry"
+                } else {
+                    ship.currentPortName ?: ""
+                }
+            }
+            else -> ship.currentPortName ?: ""
         }
     }
 

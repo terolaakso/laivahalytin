@@ -1,6 +1,7 @@
 package fi.pp.tee.laivahalytin.data.repository
 
 import android.util.Log
+import fi.pp.tee.laivahalytin.data.database.AppSettingsDao
 import fi.pp.tee.laivahalytin.data.database.NearbyShipDao
 import fi.pp.tee.laivahalytin.data.model.NearbyShip
 import fi.pp.tee.laivahalytin.network.DigitrafficApiService
@@ -16,7 +17,8 @@ const val MINIMUM_SPEED = 1.0
 class ShipRepository(
     private val nearbyShipDao: NearbyShipDao,
     private val apiService: DigitrafficApiService,
-    private val portCallDao: fi.pp.tee.laivahalytin.data.database.PortCallDao
+    private val portCallDao: fi.pp.tee.laivahalytin.data.database.PortCallDao,
+    private val appSettingsDao: AppSettingsDao
 ) {
     /**
      * Generate time range strings for API calls
@@ -99,7 +101,13 @@ class ShipRepository(
             )
             val (fromTime, toTime) = getHalfHourTimeRange()
             val response =
-                apiService.getShipLocationsByArea(latitude, longitude, radiusKm, fromTime, toTime)
+                apiService.getShipLocations(
+                    latitude = latitude,
+                    longitude = longitude,
+                    radiusKm = radiusKm,
+                    from = fromTime,
+                    to = toTime
+                )
 
             Log.d(
                 "ShipRepository",
@@ -113,9 +121,20 @@ class ShipRepository(
                     "Successfully parsed ${shipFeatures.size} ship locations by area from API response"
                 )
 
+                // Get selected ship MMSI to exclude it from speed filtering
+                val selectedShipMmsi = appSettingsDao.getSelectedShipMmsi()
+                if (selectedShipMmsi != null) {
+                    Log.d(
+                        "ShipRepository",
+                        "Selected ship MMSI $selectedShipMmsi will be kept visible even if stopped"
+                    )
+                }
+
                 val ships =
-                    shipFeatures.filter { ship -> (ship.properties.sog ?: 0.0) >= MINIMUM_SPEED }
-                        .map { feature ->
+                    shipFeatures.filter { ship -> 
+                        // Keep ship if it meets minimum speed OR if it's the selected ship (used as location)
+                        (ship.properties.sog ?: 0.0) >= MINIMUM_SPEED || ship.properties.mmsi == selectedShipMmsi
+                    }.map { feature ->
                             val now = Date()
                             val mmsi = feature.properties.mmsi
 
@@ -140,7 +159,7 @@ class ShipRepository(
                                 alertTriggered = existingShip?.alertTriggered ?: false
                             )
                         }
-                
+
                 nearbyShipDao.insertNearbyShips(ships)
 
                 Result.success(ships)
@@ -163,6 +182,93 @@ class ShipRepository(
             Log.e(
                 "ShipRepository",
                 "Exception occurred while fetching ship locations by area: ${e.message}",
+                e
+            )
+            Result.failure(e)
+        }
+    }
+
+    suspend fun refreshShipLocationByMmsi(
+        mmsi: Long
+    ): Result<NearbyShip?> = withContext(Dispatchers.IO) {
+        return@withContext try {
+            Log.d("ShipRepository", "Starting to fetch ship location for MMSI $mmsi")
+            val (fromTime, toTime) = getHalfHourTimeRange()
+            val response =
+                apiService.getShipLocations(
+                    mmsi = mmsi.toString(),
+                    from = fromTime,
+                    to = toTime
+                )
+
+            Log.d(
+                "ShipRepository",
+                "Ship location for MMSI $mmsi API response received - code: ${response.code()}, successful: ${response.isSuccessful}"
+            )
+
+            if (response.isSuccessful) {
+                val shipFeatures = response.body()?.features ?: emptyList()
+                Log.d(
+                    "ShipRepository",
+                    "Successfully parsed ${shipFeatures.size} ship location(s) for MMSI $mmsi from API response"
+                )
+
+                // Find the ship with matching MMSI
+                val targetShip = shipFeatures.find { it.properties.mmsi == mmsi }
+                if (targetShip != null) {
+                    val now = Date()
+
+                    // Try to get ship name and destination from existing port call data, then API if needed
+                    val (shipName, destination) = getShipMetadataFromPortCalls(mmsi)
+                        ?: fetchShipMetadataFromApi(mmsi)
+                        ?: Pair("", null)
+
+                    val existingShip = nearbyShipDao.getNearbyShip(mmsi)
+
+                    val ship = NearbyShip(
+                        mmsi = mmsi,
+                        name = shipName,
+                        destination = destination,
+                        latitude = targetShip.geometry.coordinates[1],
+                        longitude = targetShip.geometry.coordinates[0],
+                        lastUpdated = Date(
+                            targetShip.properties.timestampExternal ?: now.time
+                        ),
+                        firstSeenTime = existingShip?.firstSeenTime ?: now,
+                        lastSeenTime = now,
+                        alertTriggered = existingShip?.alertTriggered ?: false
+                    )
+
+                    nearbyShipDao.insertNearbyShip(ship)
+                    Log.d(
+                        "ShipRepository",
+                        "Successfully refreshed ship $mmsi at ${ship.latitude}, ${ship.longitude}"
+                    )
+
+                    Result.success(ship)
+                } else {
+                    Log.w("ShipRepository", "Ship with MMSI $mmsi not found in API response")
+                    Result.success(null)
+                }
+            } else {
+                val errorMsg =
+                    "Failed to fetch ship location for MMSI $mmsi: HTTP ${response.code()} - ${response.message()}"
+                Log.e("ShipRepository", errorMsg)
+
+                val errorBody = response.errorBody()?.string()
+                if (!errorBody.isNullOrEmpty()) {
+                    Log.e(
+                        "ShipRepository",
+                        "Error response body for ship MMSI $mmsi: $errorBody"
+                    )
+                }
+
+                Result.failure(Exception(errorMsg))
+            }
+        } catch (e: Exception) {
+            Log.e(
+                "ShipRepository",
+                "Exception occurred while fetching ship location for MMSI $mmsi: ${e.message}",
                 e
             )
             Result.failure(e)

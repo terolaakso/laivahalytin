@@ -18,6 +18,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
+import fi.pp.tee.laivahalytin.R
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import fi.pp.tee.laivahalytin.LaivahalytinApplication
 import fi.pp.tee.laivahalytin.data.model.AppSettings
@@ -66,6 +67,10 @@ class SettingsFragment : Fragment() {
                 updateUI(settings)
             }
         }
+        
+        viewModel.selectedShip.observe(viewLifecycleOwner) { ship ->
+            updateSelectedShipDisplay(ship)
+        }
     }
 
     private fun updateUI(settings: AppSettings) {
@@ -74,6 +79,7 @@ class SettingsFragment : Fragment() {
         // Update switches
         binding.switchNotifications.isChecked = settings.notificationsEnabled
         binding.switchBackgroundSync.isChecked = settings.backgroundSyncEnabled
+        binding.switchUseShipAsLocation.isChecked = settings.useShipAsLocation
 
         // Disable notifications switch if background sync is off
         binding.switchNotifications.isEnabled = settings.backgroundSyncEnabled
@@ -89,8 +95,35 @@ class SettingsFragment : Fragment() {
 
         // Update distance field
         binding.editTextAlertDistance.setText(settings.alertDistanceKm.toString())
+        
+        // Update location mode status
+        updateLocationModeStatus(settings.useShipAsLocation)
 
         isUpdatingUI = false
+    }
+    
+    private fun updateLocationModeStatus(useShipAsLocation: Boolean) {
+        val statusText = if (useShipAsLocation) {
+            getString(R.string.ship_location_mode_active)
+        } else {
+            getString(R.string.gps_location_mode_active)
+        }
+        binding.textLocationModeStatus.text = statusText
+    }
+    
+    private fun updateSelectedShipDisplay(ship: fi.pp.tee.laivahalytin.data.model.NearbyShip?) {
+        if (ship != null) {
+            binding.labelSelectedShip.visibility = View.VISIBLE
+            binding.layoutSelectedShipInfo.visibility = View.VISIBLE
+            binding.textNoShipSelected.visibility = View.GONE
+            
+            binding.textSelectedShipName.text = ship.name
+            binding.textSelectedShipMmsi.text = "MMSI: ${ship.mmsi}"
+        } else {
+            binding.labelSelectedShip.visibility = View.GONE
+            binding.layoutSelectedShipInfo.visibility = View.GONE
+            binding.textNoShipSelected.visibility = View.VISIBLE
+        }
     }
 
     private fun setupSettingsControls() {
@@ -116,6 +149,18 @@ class SettingsFragment : Fragment() {
                 // Let the ViewModel handle all the logic - it will update notifications automatically
                 viewModel.updateBackgroundSyncEnabled(isChecked)
             }
+        }
+
+        // Use ship as location switch
+        binding.switchUseShipAsLocation.setOnCheckedChangeListener { _, isChecked ->
+            if (!isUpdatingUI) {
+                viewModel.setUseShipAsLocation(isChecked)
+            }
+        }
+
+        // Clear selected ship button
+        binding.buttonClearSelectedShip.setOnClickListener {
+            viewModel.clearSelectedShip()
         }
 
         // Distance input handler

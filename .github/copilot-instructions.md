@@ -4,7 +4,7 @@
 
 Finnish Android app monitoring ship arrivals/departures at Finnish ports using Digitraffic Marine API. Users receive alerts based on configured time offsets and can track nearby ships via AIS data.
 
-**Stack:** Kotlin, MVVM, Room, Retrofit, WorkManager, Coroutines  
+**Stack:** Kotlin, MVVM, Room, Retrofit, Coroutines, AlarmManager  
 **Package:** `fi.pp.tee.laivahalytin`
 
 ## Architecture Quick Reference
@@ -29,7 +29,7 @@ ui/ → viewmodel/ → repository/ → [database/ | network/]
 
 ### Database Changes
 
-Database is v1 with `fallbackToDestructiveMigration()`. When modifying entities:
+Database is v2 with `fallbackToDestructiveMigration()`. When modifying entities:
 
 1. Change entity in [data/model/DataModels.kt](app/src/main/java/fi/pp/tee/laivahalytin/data/model/DataModels.kt)
 2. Increment version in [AppDatabase.kt](app/src/main/java/fi/pp/tee/laivahalytin/data/database/AppDatabase.kt)
@@ -42,10 +42,10 @@ See [AlertService.kt](app/src/main/java/fi/pp/tee/laivahalytin/service/AlertServ
 
 ### RecyclerView Adapters
 
-All adapters use `ListAdapter` with `DiffUtil.ItemCallback`. Example: [ShipsAdapter.kt](app/src/main/java/fi/pp/tee/laivahalytin/ui/adapter/ShipsAdapter.kt)
+All adapters use `ListAdapter` with `DiffUtil.ItemCallback`. Example: [NearbyShipsAdapter.kt](app/src/main/java/fi/pp/tee/laivahalytin/ui/adapter/NearbyShipsAdapter.kt)
 
 ```kotlin
-class ShipsAdapter : ListAdapter<AlertDisplayItem, ShipsAdapter.ViewHolder>(DiffCallback())
+class NearbyShipsAdapter : ListAdapter<NearbyShip, NearbyShipsAdapter.ViewHolder>(DiffCallback())
 ```
 
 ### API Time Windows
@@ -54,15 +54,16 @@ Query ±24 hours from current time for port calls. Format: ISO 8601. See [AlertS
 
 ## Essential Files
 
-| File                                                                                                  | Purpose                                                             |
-| ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| [LaivahalytinApplication.kt](app/src/main/java/fi/pp/tee/laivahalytin/LaivahalytinApplication.kt)     | App initialization, singletons (database, apiService, repositories) |
-| [DataModels.kt](app/src/main/java/fi/pp/tee/laivahalytin/data/model/DataModels.kt)                    | All 7 Room entities                                                 |
-| [Daos.kt](app/src/main/java/fi/pp/tee/laivahalytin/data/database/Daos.kt)                             | All DAO interfaces                                                  |
-| [AlertService.kt](app/src/main/java/fi/pp/tee/laivahalytin/service/AlertService.kt)                   | Core alert processing and API polling logic                         |
-| [DigitrafficApiService.kt](app/src/main/java/fi/pp/tee/laivahalytin/network/DigitrafficApiService.kt) | Retrofit API endpoints                                              |
-| [MainActivity.kt](app/src/main/java/fi/pp/tee/laivahalytin/ui/MainActivity.kt)                        | TabLayout + ViewPager2 with 4 tabs                                  |
-| [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md)                                                              | Comprehensive project documentation                                 |
+| File                                                                                                    | Purpose                                                                            |
+| ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| [LaivahalytinApplication.kt](app/src/main/java/fi/pp/tee/laivahalytin/LaivahalytinApplication.kt)       | App initialization, singletons (database, apiService, repositories)                |
+| [DataModels.kt](app/src/main/java/fi/pp/tee/laivahalytin/data/model/DataModels.kt)                      | All 7 Room entities                                                                |
+| [Daos.kt](app/src/main/java/fi/pp/tee/laivahalytin/data/database/Daos.kt)                               | All DAO interfaces                                                                 |
+| [AlertService.kt](app/src/main/java/fi/pp/tee/laivahalytin/service/AlertService.kt)                     | Core alert processing and API polling logic                                        |
+| [DigitrafficApiService.kt](app/src/main/java/fi/pp/tee/laivahalytin/network/DigitrafficApiService.kt)   | Retrofit API endpoints                                                             |
+| [LocationRepository.kt](app/src/main/java/fi/pp/tee/laivahalytin/data/repository/LocationRepository.kt) | Centralized location handling (GPS & ship-based location)                          |
+| [ShipRepository.kt](app/src/main/java/fi/pp/tee/laivahalytin/data/repository/ShipRepository.kt)         | Ship data fetching and caching                                                     |
+| [MainActivity.kt](app/src/main/java/fi/pp/tee/laivahalytin/ui/MainActivity.kt)                          | TabLayout + ViewPager2 with 5 tabs (Ports, Port Settings, Ships, Nearby, Settings) |
 
 ## Build & Test
 
@@ -101,17 +102,37 @@ App uses `AlarmManager` (not WorkManager) for exact alert timing. Flow:
 ## Project Conventions
 
 - **Language:** Finnish UI strings in `res/values/strings.xml`
-- **No migrations:** Database uses destructive fallback (acceptable for v1)
+- **No migrations:** Database uses destructive fallback (acceptable for development)
 - **ViewBinding:** Enabled, use `binding.viewId` in fragments/activities
 - **Coroutines:** Use `viewModelScope`/`CoroutineScope(Dispatchers.IO)` for background work
 - **Date handling:** `java.util.Date` with Room TypeConverters in [Converters.kt](app/src/main/java/fi/pp/tee/laivahalytin/data/database/Converters.kt)
+
+## Ship as Location Feature
+
+Implemented feature that allows users to use a ship's position as reference location for distance-based alerts instead of GPS.
+
+**Key Components:**
+
+- **Database:** `AppSettings` entity has fields: `useShipAsLocation: Boolean`, `selectedShipMmsi: Long?`
+- **LocationRepository:** Class centralizing GPS vs ship location logic
+  - `getCurrentLocationForAlerts()` returns pair(latitude, longitude) using ship or GPS
+  - Handles stale data refresh and fallback scenarios
+  - Checks data freshness with 15-min threshold
+- **UI Implementation:**
+  - Settings tab: Toggle switch + display selected ship + clear button
+  - Nearby ships: Long-press to select ship, visual indicator shows selected ship
+- **AlertService & NearbyViewModel:** Both use `LocationRepository.getCurrentLocationForAlerts()`
+  - Ship location filters out stopped ships from display (unless it's the selected ship)
+  - Distance calculations work for both GPS and ship locations
+
+**Implementation Details:** Database v2 includes AppSettings fields. Ship data freshness checked at alert time with automatic API refresh if stale.
 
 ## External Integration
 
 **API:** Digitraffic Marine API (`https://meri.digitraffic.fi/`)
 
 - Port calls: `/api/port-call/v1/port-calls?locode={code}&etaFrom={iso8601}`
-- Ship locations: `/api/ais/v1/locations?latitude={lat}&longitude={lon}&radius={km}`
+- Ship locations: `/api/ais/v1/locations?latitude={lat}&longitude={lon}&radius={km}` or `?mmsi={mmsi}`
 - Ship metadata: `/api/ais/v1/vessels/{mmsi}`
 
 OpenAPI spec: [Digitraffic-Marine-API-openapi.json](Digitraffic-Marine-API-openapi.json)

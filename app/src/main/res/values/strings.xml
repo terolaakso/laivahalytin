@@ -45,6 +45,24 @@
     <string name="save">Tallenna</string>
     <string name="cancel">Peruuta</string>
     <string name="ok">OK</string>
+    <string name="confirm">Vahvista</string>
     <string name="error">Virhe</string>
     <string name="retry">Yritä uudelleen</string>
+    <string name="distance">Etäisyys</string>
+    
+    <!-- Ship as Location Feature -->
+    <string name="setting_use_ship_as_location">Käytä laivan sijaintia</string>
+    <string name="setting_use_ship_as_location_description">Käytä valitun laivan sijaintia hälytyksissä GPS-sijainnin sijaan</string>
+    <string name="selected_ship_label">Valittu laiva</string>
+    <string name="no_ship_selected">Ei valittua laivaa</string>
+    <string name="clear_selected_ship">Poista</string>
+    <string name="select_ship_as_location">Käytä tätä laivaa sijaintina</string>
+    <string name="ship_selected_as_location">Laiva valittu sijainnin lähteeksi</string>
+    <string name="ship_selected_indicator">Valittu laiva</string>
+    <string name="ship_location_mode_active">Laivan sijainti käytössä</string>
+    <string name="gps_location_mode_active">GPS-sijainti käytössä</string>
+    <string name="selected_ship_unavailable">Valittu laiva ei ole enää saatavilla</string>
+    <string name="location_source_title">Sijainnin lähde</string>
+    <string name="select_ship_instruction">Valitse laiva Läheisten laivat -välilehdeltä pitkällä painalluksella.</string>
+    <string name="use_ship_location_description">Valitun laivan sijaintia käytetään etäisyyspohjaisissa hälytyksissa GPS-sijainnin sijaan. Tämä mahdollistaa hälytysten vastaanottamisen muista laivoista, kun olet tietyn laivan aluksella.</string>
 </resources>

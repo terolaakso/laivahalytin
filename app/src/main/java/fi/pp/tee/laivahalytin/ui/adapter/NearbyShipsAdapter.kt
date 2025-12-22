@@ -1,20 +1,46 @@
 package fi.pp.tee.laivahalytin.ui.adapter
 
+import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.ViewGroup
+import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
+import fi.pp.tee.laivahalytin.R
 import fi.pp.tee.laivahalytin.data.model.NearbyShipItem
 import fi.pp.tee.laivahalytin.databinding.ItemNearbyShipBinding
 import java.text.DecimalFormat
 
 class NearbyShipsAdapter(
-    private val onBlockToggle: (Long, Boolean) -> Unit
+    private val onBlockToggle: (Long, Boolean) -> Unit,
+    private val onShipSelected: (NearbyShipItem) -> Unit = {}
 ) :
     ListAdapter<NearbyShipItem, NearbyShipsAdapter.NearbyShipViewHolder>(NearbyShipDiffCallback()) {
 
     private val distanceFormat = DecimalFormat("#.# km")
+    private var selectedShipMmsi: Long? = null
+
+    fun setSelectedShip(mmsi: Long?) {
+        val oldSelectedMmsi = selectedShipMmsi
+        selectedShipMmsi = mmsi
+        
+        // Notify about the old selection change
+        if (oldSelectedMmsi != null) {
+            val oldPosition = currentList.indexOfFirst { it.mmsi == oldSelectedMmsi }
+            if (oldPosition >= 0) {
+                notifyItemChanged(oldPosition)
+            }
+        }
+        
+        // Notify about the new selection change
+        if (mmsi != null) {
+            val newPosition = currentList.indexOfFirst { it.mmsi == mmsi }
+            if (newPosition >= 0) {
+                notifyItemChanged(newPosition)
+            }
+        }
+    }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): NearbyShipViewHolder {
         val binding = ItemNearbyShipBinding.inflate(
@@ -61,6 +87,29 @@ class NearbyShipsAdapter(
                 // Set click listener for the button
                 buttonToggleBlock.setOnClickListener {
                     onBlockToggle(item.mmsi, !item.isBlocked)
+                }
+                
+                // Show selection indicator if this ship is selected
+                val isSelected = item.mmsi == selectedShipMmsi
+                if (isSelected) {
+                    imageViewSelectedIndicator.visibility = android.view.View.VISIBLE
+                    root.setStrokeWidth(3)
+                    val typedValue = TypedValue()
+                    root.context.theme.resolveAttribute(
+                        com.google.android.material.R.attr.colorPrimary,
+                        typedValue,
+                        true
+                    )
+                    root.setStrokeColor(typedValue.data)
+                } else {
+                    imageViewSelectedIndicator.visibility = android.view.View.GONE
+                    root.setStrokeWidth(0)
+                }
+                
+                // Set long-press listener for selection
+                root.setOnLongClickListener {
+                    onShipSelected(item)
+                    true
                 }
             }
         }

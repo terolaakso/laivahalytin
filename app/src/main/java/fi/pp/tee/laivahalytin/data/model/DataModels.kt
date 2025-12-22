@@ -39,7 +39,9 @@ data class AppSettings(
     val notificationsEnabled: Boolean = true,
     val backgroundSyncEnabled: Boolean = true,
     val syncIntervalMinutes: Int = 15,
-    val alertDistanceKm: Double = 10.0
+    val alertDistanceKm: Double = 10.0,
+    val useShipAsLocation: Boolean = false,
+    val selectedShipMmsi: Long? = null
 )
 
 /**

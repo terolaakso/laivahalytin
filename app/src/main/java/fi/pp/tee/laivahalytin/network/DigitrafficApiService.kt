@@ -29,12 +29,13 @@ interface DigitrafficApiService {
     ): Response<ApiPortCallResponse>
 
     @GET("/api/ais/v1/locations")
-    suspend fun getShipLocationsByArea(
-        @Query("latitude") latitude: Double,
-        @Query("longitude") longitude: Double,
-        @Query("radius") radiusKm: Double,
-        @Query("from") from: Long,
-        @Query("to") to: Long,
+    suspend fun getShipLocations(
+        @Query("mmsi") mmsi: String? = null,
+        @Query("latitude") latitude: Double? = null,
+        @Query("longitude") longitude: Double? = null,
+        @Query("radius") radiusKm: Double? = null,
+        @Query("from") from: Long? = null,
+        @Query("to") to: Long? = null,
     ): Response<ApiShipLocationResponse>
 
     @GET("/api/ais/v1/vessels/{mmsi}")

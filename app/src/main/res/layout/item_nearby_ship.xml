@@ -13,6 +13,18 @@
         android:layout_height="wrap_content"
         android:padding="16dp">
 
+        <!-- Selection indicator badge (top-left corner) -->
+        <ImageView
+            android:id="@+id/imageViewSelectedIndicator"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:src="@drawable/ic_location_pin"
+            android:tint="?attr/colorPrimary"
+            android:visibility="gone"
+            android:contentDescription="@string/ship_selected_indicator"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+
         <!-- Vertical guideline to separate left and right columns -->
         <androidx.constraintlayout.widget.Guideline
             android:id="@+id/guidelineVertical"
@@ -26,12 +38,13 @@
             android:id="@+id/textViewShipName"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
             android:layout_marginEnd="16dp"
             android:textAppearance="?attr/textAppearanceSubtitle1"
             android:textStyle="bold"
             app:layout_constraintEnd_toStartOf="@+id/guidelineVertical"
             app:layout_constraintHorizontal_bias="0.0"
-            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintStart_toEndOf="@+id/imageViewSelectedIndicator"
             app:layout_constraintTop_toTopOf="parent"
             tools:text="M/S Silja Line" />
 
@@ -44,7 +57,7 @@
             android:textAppearance="?attr/textAppearanceCaption"
             android:textColor="?android:attr/textColorSecondary"
             app:layout_constraintEnd_toStartOf="@+id/guidelineVertical"
-            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintStart_toStartOf="@+id/textViewShipName"
             app:layout_constraintTop_toBottomOf="@+id/textViewShipName"
             tools:text="MMSI: 230123456" />
 
@@ -58,7 +71,7 @@
             android:textColor="?attr/colorOnSurfaceVariant"
             android:visibility="gone"
             app:layout_constraintEnd_toStartOf="@+id/guidelineVertical"
-            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintStart_toStartOf="@+id/textViewShipName"
             app:layout_constraintTop_toBottomOf="@+id/textViewMmsi"
             tools:text="Stockholm (Sweden) - Helsinki"
             tools:visibility="visible" />
