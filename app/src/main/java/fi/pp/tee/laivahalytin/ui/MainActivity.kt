@@ -96,8 +96,8 @@ class MainActivity : AppCompatActivity() {
 
         TabLayoutMediator(binding.tabLayout, binding.viewPager) { tab, position ->
             tab.text = when (position) {
-                0 -> getString(R.string.nav_ships)
-                1 -> getString(R.string.nav_nearby)
+                0 -> getString(R.string.nav_nearby)
+                1 -> getString(R.string.nav_ships)
                 2 -> getString(R.string.nav_ports)
                 3 -> getString(R.string.nav_settings)
                 else -> ""
@@ -212,8 +212,8 @@ class MainActivity : AppCompatActivity() {
 
         override fun createFragment(position: Int): Fragment {
             return when (position) {
-                0 -> ShipsFragment()
-                1 -> NearbyFragment()
+                0 -> NearbyFragment()
+                1 -> ShipsFragment()
                 2 -> PortsFragment()
                 3 -> SettingsFragment()
                 else -> throw IllegalArgumentException("Invalid position $position")
