@@ -375,13 +375,26 @@ class AlertService(
             val nearbyShips = result.getOrNull() ?: emptyList()
             Log.d(TAG, "Found ${nearbyShips.size} ships within $radiusKm km of user location")
 
-            val currentMmsiList = nearbyShips.map { it.mmsi }
+            val currentMmsiList = nearbyShips.map { it.mmsi }.toMutableList()
 
-            // Update tracking: remove ships that are no longer in radius
+            // Protect the selected ship from being pruned even if outside radius
+            val selectedMmsi = appSettingsDao.getSelectedShipMmsi()
+            if (selectedMmsi != null && !currentMmsiList.contains(selectedMmsi)) {
+                Log.d(TAG, "Preserving selected ship MMSI $selectedMmsi in tracking list")
+                currentMmsiList.add(selectedMmsi)
+            }
+
+            // Update tracking: remove ships that are no longer in radius (except selected)
             if (currentMmsiList.isNotEmpty()) {
                 nearbyShipDao.removeShipsNotInList(currentMmsiList)
             } else {
-                nearbyShipDao.clearAllNearbyShips()
+                // If list ends up empty, still avoid clearing selected ship record
+                if (selectedMmsi != null) {
+                    Log.d(TAG, "Skipping full clear to preserve selected ship $selectedMmsi")
+                    nearbyShipDao.removeShipsNotInList(listOf(selectedMmsi))
+                } else {
+                    nearbyShipDao.clearAllNearbyShips()
+                }
             }
 
             if (nearbyShips.isEmpty()) {

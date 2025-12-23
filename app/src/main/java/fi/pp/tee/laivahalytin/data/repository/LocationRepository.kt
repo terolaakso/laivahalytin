@@ -70,9 +70,33 @@ class LocationRepository(
      * @return Pair of (latitude, longitude) or null if ship not found or data is stale
      */
     private suspend fun getShipLocation(mmsi: Long): Pair<Double, Double>? {
-        val ship = nearbyShipDao.getNearbyShip(mmsi)
+        var ship = nearbyShipDao.getNearbyShip(mmsi)
         if (ship == null) {
             Log.w(TAG, "Ship with MMSI $mmsi not found in database")
+            // Try an immediate API refresh by MMSI to recover the selected ship record
+            try {
+                val refreshResult = shipRepository.refreshShipLocationByMmsi(mmsi)
+                if (refreshResult.isSuccess) {
+                    val refreshedShip = refreshResult.getOrNull()
+                    if (refreshedShip != null) {
+                        Log.d(
+                            TAG,
+                            "Recovered ship $mmsi via API refresh at ${refreshedShip.latitude}, ${refreshedShip.longitude}"
+                        )
+                        return Pair(refreshedShip.latitude, refreshedShip.longitude)
+                    } else {
+                        Log.w(TAG, "Ship $mmsi not found from API during recovery refresh")
+                    }
+                } else {
+                    Log.w(
+                        TAG,
+                        "API refresh failed for ship $mmsi: ${refreshResult.exceptionOrNull()?.message}"
+                    )
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Exception refreshing missing ship $mmsi: ${e.message}", e)
+            }
+            // Still not found, give up
             return null
         }
 

@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
+import androidx.lifecycle.Observer
 import androidx.lifecycle.viewModelScope
 import fi.pp.tee.laivahalytin.LaivahalytinApplication
 import fi.pp.tee.laivahalytin.data.model.AppSettings
@@ -17,8 +18,8 @@ class AppSettingsViewModel(application: Application) : AndroidViewModel(applicat
     private val appSettingsDao = app.database.appSettingsDao()
     private val nearbyShipDao = app.database.nearbyShipDao()
     
-    private val _currentSettings = MutableLiveData<AppSettings>()
-    val currentSettings: LiveData<AppSettings> = _currentSettings
+    private val _currentSettings = MutableLiveData<AppSettings?>()
+    val currentSettings: LiveData<AppSettings?> = _currentSettings
     
     private val _isLoading = MutableLiveData<Boolean>()
     val isLoading: LiveData<Boolean> = _isLoading
@@ -26,8 +27,24 @@ class AppSettingsViewModel(application: Application) : AndroidViewModel(applicat
     private val _selectedShip = MutableLiveData<NearbyShip?>()
     val selectedShip: LiveData<NearbyShip?> = _selectedShip
     
+    private val appSettingsObserver = Observer<AppSettings?> { settings ->
+        if (settings != null) {
+            _currentSettings.value = settings
+            val currentSelectedMmsi = _selectedShip.value?.mmsi
+            if (settings.selectedShipMmsi != currentSelectedMmsi) {
+                if (settings.selectedShipMmsi != null) {
+                    loadSelectedShip(settings.selectedShipMmsi)
+                } else {
+                    _selectedShip.value = null
+                }
+            }
+        }
+    }
+    
     init {
         loadAppSettings()
+        // Observe settings changes from DB so UI reflects updates made elsewhere
+        appSettingsDao.getAppSettingsLive().observeForever(appSettingsObserver)
     }
     
     private fun loadAppSettings() {
@@ -169,6 +186,15 @@ class AppSettingsViewModel(application: Application) : AndroidViewModel(applicat
                 // Handle error silently or log it
                 // If database save fails, we could revert _currentSettings.value here
             }
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        // Avoid leaks from observeForever
+        try {
+            appSettingsDao.getAppSettingsLive().removeObserver(appSettingsObserver)
+        } catch (_: Exception) {
         }
     }
 }

@@ -49,6 +49,12 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
         // Observe nearby ships from database and transform them to display items
         _nearbyShips.addSource(nearbyShipDao.getAllNearbyShips()) { combineSources() }
         _nearbyShips.addSource(blockedShipDao.getAllBlockedShips()) { combineSources() }
+        
+        // Observe AppSettings to detect when ship location is disabled or selected ship changes
+        _nearbyShips.addSource(appSettingsDao.getAppSettingsLive()) { settings ->
+            _selectedShipMmsi.value = settings?.selectedShipMmsi
+            combineSources()
+        }
     }
 
     private fun combineSources() {
