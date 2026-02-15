@@ -5,11 +5,8 @@ import fi.pp.tee.laivahalytin.data.database.AppSettingsDao
 import fi.pp.tee.laivahalytin.data.database.NearbyShipDao
 import fi.pp.tee.laivahalytin.data.model.NearbyShip
 import fi.pp.tee.laivahalytin.network.DigitrafficApiService
-import fi.pp.tee.laivahalytin.network.model.ApiPortCall
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.time.Instant.now
-import java.time.format.DateTimeFormatter
 import java.util.Date
 
 const val MINIMUM_SPEED = 1.0
@@ -21,74 +18,13 @@ class ShipRepository(
     private val appSettingsDao: AppSettingsDao
 ) {
     /**
-     * Generate time range strings for API calls
-     * @return Pair of (fromTime, toTime) formatted for API
+     * Generate time range for AIS location queries (last 30 minutes)
+     * @return Pair of (fromTime, toTime) as epoch milliseconds for API
      */
-    private fun getTwoDaysTimeRange(): Pair<String, String> {
-        val now = now()
-        val fromTime = now.minusSeconds(24 * 60 * 60) // -24 hours
-        val toTime = now.plusSeconds(24 * 60 * 60)   // +24 hours
-
-        val formatter = DateTimeFormatter.ISO_INSTANT
-        return Pair(
-            formatter.format(fromTime), formatter.format(toTime)
-        )
-    }
-
-    private fun getHalfHourTimeRange(): Pair<Long, Long> {
-        val now = now()
+    private fun getRecentTimeRange(): Pair<Long, Long> {
+        val now = java.time.Instant.now()
         val fromTime = now.minusSeconds(30 * 60) // -30 minutes
-        val toTime = now
-
-        return Pair(fromTime.toEpochMilli(), toTime.toEpochMilli())
-    }
-
-    /**
-     * Fetch port calls using both ETA and ETD queries
-     */
-    private suspend fun fetchAllPortCalls(portId: String): List<ApiPortCall> {
-        val (fromTime, toTime) = getTwoDaysTimeRange()
-
-        try {
-            // Make both API calls
-            val etaResponse = apiService.getPortCallsByEta(portId, fromTime, toTime)
-            val etdResponse = apiService.getPortCallsByEtd(portId, fromTime, toTime)
-
-            val etaPortCalls = if (etaResponse.isSuccessful) {
-                etaResponse.body()?.portCalls ?: emptyList()
-            } else {
-                Log.w(
-                    "ShipRepository",
-                    "Failed to fetch ETA port calls for $portId: ${etaResponse.code()}"
-                )
-                emptyList()
-            }
-
-            val etdPortCalls = if (etdResponse.isSuccessful) {
-                etdResponse.body()?.portCalls ?: emptyList()
-            } else {
-                Log.w(
-                    "ShipRepository",
-                    "Failed to fetch ETD port calls for $portId: ${etdResponse.code()}"
-                )
-                emptyList()
-            }
-
-            // Combine and deduplicate port calls by some unique identifier
-            val allPortCalls = (etaPortCalls + etdPortCalls).distinctBy {
-                "${it.mmsi}-${it.portCallId}"
-            }
-
-            Log.d(
-                "ShipRepository",
-                "Fetched ${etaPortCalls.size} ETA calls, ${etdPortCalls.size} ETD calls, ${allPortCalls.size} total unique calls for $portId"
-            )
-            return allPortCalls
-
-        } catch (e: Exception) {
-            Log.e("ShipRepository", "Error fetching port calls for $portId", e)
-            return emptyList()
-        }
+        return Pair(fromTime.toEpochMilli(), now.toEpochMilli())
     }
 
     suspend fun refreshShipLocationsByArea(
@@ -99,7 +35,7 @@ class ShipRepository(
                 "ShipRepository",
                 "Starting to fetch ship locations by area - lat: $latitude, lon: $longitude, radius: ${radiusKm}km"
             )
-            val (fromTime, toTime) = getHalfHourTimeRange()
+            val (fromTime, toTime) = getRecentTimeRange()
             val response =
                 apiService.getShipLocations(
                     latitude = latitude,
@@ -193,7 +129,7 @@ class ShipRepository(
     ): Result<NearbyShip?> = withContext(Dispatchers.IO) {
         return@withContext try {
             Log.d("ShipRepository", "Starting to fetch ship location for MMSI $mmsi")
-            val (fromTime, toTime) = getHalfHourTimeRange()
+            val (fromTime, toTime) = getRecentTimeRange()
             val response =
                 apiService.getShipLocations(
                     mmsi = mmsi.toString(),

@@ -25,8 +25,10 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
     private val portCallDao = database.portCallDao()
     private val blockedShipDao = database.blockedShipDao()
 
-    private val shipRepository = ShipRepository(nearbyShipDao, app.apiService, portCallDao, appSettingsDao)
-    private val locationRepository = LocationRepository(application, appSettingsDao, nearbyShipDao, shipRepository)
+    private val shipRepository =
+        ShipRepository(nearbyShipDao, app.apiService, portCallDao, appSettingsDao)
+    private val locationRepository =
+        LocationRepository(application, appSettingsDao, nearbyShipDao, shipRepository)
 
     private val _nearbyShips = MediatorLiveData<List<NearbyShipItem>>()
     val nearbyShips: LiveData<List<NearbyShipItem>> = _nearbyShips
@@ -49,7 +51,7 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
         // Observe nearby ships from database and transform them to display items
         _nearbyShips.addSource(nearbyShipDao.getAllNearbyShips()) { combineSources() }
         _nearbyShips.addSource(blockedShipDao.getAllBlockedShips()) { combineSources() }
-        
+
         // Observe AppSettings to detect when ship location is disabled or selected ship changes
         _nearbyShips.addSource(appSettingsDao.getAppSettingsLive()) { settings ->
             _selectedShipMmsi.value = settings?.selectedShipMmsi
@@ -71,7 +73,7 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
 
                 // Get current location (GPS or ship-based depending on settings)
                 // This uses the centralized logic from LocationRepository
-                val currentLocation = locationRepository.getCurrentLocationForAlerts()
+                val currentLocation = locationRepository.getCurrentLocation()
                 if (currentLocation == null) {
                     _errorMessage.value = "Sijaintia ei voitu määrittää"
                     _nearbyShips.value = emptyList()
@@ -167,9 +169,8 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
                 val settings = appSettingsDao.getAppSettings()
                 val radiusKm = settings?.alertDistanceKm ?: 10.0
 
-                // Get current location (GPS or ship-based depending on settings)
-                // This uses the centralized logic from LocationRepository
-                val currentLocation = locationRepository.getCurrentLocationForAlerts()
+                // Get current location with fresh API fetch for ship-based location
+                val currentLocation = locationRepository.getCurrentLocation()
                 if (currentLocation == null) {
                     _errorMessage.value = "Sijaintia ei voitu määrittää"
                     _isLoading.value = false
@@ -295,7 +296,10 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
                 appSettingsDao.setSelectedShipMmsi(ship.mmsi)
                 appSettingsDao.setUseShipAsLocation(true)
                 _selectedShipMmsi.value = ship.mmsi
-                Log.d("NearbyViewModel", "Selected ship ${ship.mmsi} (${ship.name}) as location and enabled feature")
+                Log.d(
+                    "NearbyViewModel",
+                    "Selected ship ${ship.mmsi} (${ship.name}) as location and enabled feature"
+                )
                 // UI will update automatically when combineSources is triggered
             } catch (e: Exception) {
                 Log.e("NearbyViewModel", "Error selecting ship as location", e)

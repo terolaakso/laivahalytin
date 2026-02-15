@@ -40,8 +40,10 @@ class AlertService(
 
     private val notificationService = NotificationService(context, portDao, appSettingsDao)
     private val locationService = LocationService(context)
-    private val shipRepository = ShipRepository(nearbyShipDao, apiService, portCallDao, appSettingsDao)
-    private val locationRepository = LocationRepository(context, appSettingsDao, nearbyShipDao, shipRepository)
+    private val shipRepository =
+        ShipRepository(nearbyShipDao, apiService, portCallDao, appSettingsDao)
+    private val locationRepository =
+        LocationRepository(context, appSettingsDao, nearbyShipDao, shipRepository)
 
     companion object {
         private const val TAG = "AlertService"
@@ -127,12 +129,12 @@ class AlertService(
 
             // Perform port calls polling
             val portCallsResult = checkPortCalls()
-            
+
             // Perform location-based alerts check
             val locationResult = checkLocationBasedAlerts()
 
             Log.d(TAG, "Completed combined alert check")
-            
+
             // Return failure if either failed
             if (portCallsResult.isFailure) {
                 return@withContext portCallsResult
@@ -140,7 +142,7 @@ class AlertService(
             if (locationResult.isFailure) {
                 return@withContext locationResult
             }
-            
+
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e(TAG, "Error in checkAllPortAlerts: ${e.message}", e)
@@ -342,19 +344,20 @@ class AlertService(
                 return
             }
 
-            // Get current location (GPS or ship-based depending on settings)
-            val currentLocation = locationRepository.getCurrentLocationForAlerts()
+            // Get current location with fresh API fetch for ship-based location
+            val currentLocation = locationRepository.getCurrentLocation()
             if (currentLocation == null) {
-                Log.w(TAG, "Unable to get current location (GPS or ship-based), skipping location-based alerts")
+                Log.w(TAG, "Unable to get current location, skipping location-based alerts")
                 return
             }
 
             // Log which location mode is active
-            val locationMode = if (appSettings.useShipAsLocation && appSettings.selectedShipMmsi != null) {
-                "ship (MMSI: ${appSettings.selectedShipMmsi})"
-            } else {
-                "GPS"
-            }
+            val locationMode =
+                if (appSettings.useShipAsLocation && appSettings.selectedShipMmsi != null) {
+                    "ship (MMSI: ${appSettings.selectedShipMmsi})"
+                } else {
+                    "GPS"
+                }
             Log.d(
                 TAG,
                 "Using $locationMode location: ${currentLocation.first}, ${currentLocation.second}, radius: $radiusKm km"

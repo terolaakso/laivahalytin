@@ -24,132 +24,109 @@ class LocationRepository(
 ) {
     companion object {
         private const val TAG = "LocationRepository"
-        private const val FRESHNESS_THRESHOLD_MILLIS = 15 * 60 * 1000L // 15 minutes
+        private const val FRESHNESS_THRESHOLD_MILLIS = 1 * 60 * 1000L // 1 minute
+        private const val USEFULNESS_THRESHOLD_MILLIS = 15 * 60 * 1000L // 15 minutes
     }
 
     private val fusedLocationClient: FusedLocationProviderClient =
         LocationServices.getFusedLocationProviderClient(context)
 
     /**
-     * Get the current location to use for alerts
-     * Returns ship location if enabled, otherwise GPS location
+     * Get the current location based on app settings.
+     * Returns ship location if ship-as-location mode is enabled, otherwise GPS location.
      *
      * @return Pair of (latitude, longitude) or null if location unavailable
      */
-    suspend fun getCurrentLocationForAlerts(): Pair<Double, Double>? {
+    suspend fun getCurrentLocation(): Pair<Double, Double>? {
         val appSettings = appSettingsDao.getAppSettings()
 
-        // Check if ship location mode is enabled
         if (appSettings?.useShipAsLocation == true && appSettings.selectedShipMmsi != null) {
-            Log.d(
-                TAG,
-                "Ship location mode enabled, trying to get location for MMSI: ${appSettings.selectedShipMmsi}"
-            )
-            // Try to get ship location
-            val shipLocation = getShipLocation(appSettings.selectedShipMmsi)
+            val mmsi = appSettings.selectedShipMmsi
+            Log.d(TAG, "Ship location mode enabled for MMSI: $mmsi")
+
+            val shipLocation = getShipLocation(mmsi)
             if (shipLocation != null) {
-                Log.d(
-                    TAG,
-                    "Successfully got ship location: ${shipLocation.first}, ${shipLocation.second}"
-                )
+                Log.d(TAG, "Using ship location: ${shipLocation.first}, ${shipLocation.second}")
                 return shipLocation
             }
-            // If ship location fails, fall back to GPS
             Log.w(TAG, "Failed to get ship location, falling back to GPS")
+        } else {
+            Log.d(TAG, "Using GPS location")
         }
 
-        // Use GPS location
-        Log.d(TAG, "Using GPS location")
         return getGpsLocation()
     }
 
     /**
-     * Get the location of a specific ship by MMSI
+     * Get the location of a specific ship by MMSI.
      *
      * @param mmsi The MMSI of the ship
      * @return Pair of (latitude, longitude) or null if ship not found or data is stale
      */
     private suspend fun getShipLocation(mmsi: Long): Pair<Double, Double>? {
-        var ship = nearbyShipDao.getNearbyShip(mmsi)
+        // Try to use cached data first
+        val ship = nearbyShipDao.getNearbyShip(mmsi)
         if (ship == null) {
-            Log.w(TAG, "Ship with MMSI $mmsi not found in database")
-            // Try an immediate API refresh by MMSI to recover the selected ship record
-            try {
-                val refreshResult = shipRepository.refreshShipLocationByMmsi(mmsi)
-                if (refreshResult.isSuccess) {
-                    val refreshedShip = refreshResult.getOrNull()
-                    if (refreshedShip != null) {
-                        Log.d(
-                            TAG,
-                            "Recovered ship $mmsi via API refresh at ${refreshedShip.latitude}, ${refreshedShip.longitude}"
-                        )
-                        return Pair(refreshedShip.latitude, refreshedShip.longitude)
-                    } else {
-                        Log.w(TAG, "Ship $mmsi not found from API during recovery refresh")
-                    }
-                } else {
-                    Log.w(
-                        TAG,
-                        "API refresh failed for ship $mmsi: ${refreshResult.exceptionOrNull()?.message}"
-                    )
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "Exception refreshing missing ship $mmsi: ${e.message}", e)
-            }
-            // Still not found, give up
-            return null
+            Log.w(TAG, "Ship with MMSI $mmsi not found in database, fetching from API")
+            return refreshAndGetShipLocation(mmsi)
         }
 
         val now = System.currentTimeMillis()
         val ageMillis = now - ship.lastUpdated.time
 
         if (ageMillis > FRESHNESS_THRESHOLD_MILLIS) {
-            Log.w(
-                TAG,
-                "Ship data for MMSI $mmsi is stale by ${ageMillis / 1000}s (last updated: ${ship.lastUpdated}). Attempting API refresh."
-            )
-
-            try {
-                // Query latest ship position by MMSI using last known location
-                val refreshResult = shipRepository.refreshShipLocationByMmsi(
-                    mmsi,
-                )
-
-                if (refreshResult.isFailure) {
-                    Log.w(
-                        TAG,
-                        "Ship refresh failed for MMSI $mmsi: ${refreshResult.exceptionOrNull()?.message}"
-                    )
-                } else {
-                    val refreshedShip = refreshResult.getOrNull()
-                    if (refreshedShip != null) {
-                        val newAge = now - refreshedShip.lastUpdated.time
-                        if (newAge <= FRESHNESS_THRESHOLD_MILLIS) {
-                            Log.d(
-                                TAG,
-                                "Ship location refreshed. Using ${refreshedShip.latitude}, ${refreshedShip.longitude}"
-                            )
-                            return Pair(refreshedShip.latitude, refreshedShip.longitude)
-                        } else {
-                            Log.w(
-                                TAG,
-                                "Ship location still stale after refresh (age ${newAge / 1000}s)"
-                            )
-                        }
-                    } else {
-                        Log.w(TAG, "Ship $mmsi not found in API response")
-                    }
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "Exception refreshing ship location: ${e.message}", e)
+            Log.w(TAG, "Ship data for MMSI $mmsi is stale (${ageMillis / 1000}s old), refreshing")
+            val refreshedLocation = refreshAndGetShipLocation(mmsi)
+            if (refreshedLocation != null) {
+                return refreshedLocation
             }
-
-            // Could not refresh to fresh data
+            if (ageMillis < USEFULNESS_THRESHOLD_MILLIS) {
+                Log.w(
+                    TAG,
+                    "Ship location refresh for MMSI $mmsi failed, but previous location is new enough and will be used"
+                )
+                return Pair(ship.latitude, ship.longitude)
+            }
+            Log.w(TAG, "Location for MMSI $mmsi cannot be determined")
             return null
         }
 
-        Log.d(TAG, "Ship location for MMSI $mmsi: ${ship.latitude}, ${ship.longitude}")
+        Log.d(TAG, "Using cached ship location for MMSI $mmsi: ${ship.latitude}, ${ship.longitude}")
         return Pair(ship.latitude, ship.longitude)
+    }
+
+    /**
+     * Fetch fresh ship location from API and return coordinates.
+     */
+    private suspend fun refreshAndGetShipLocation(mmsi: Long): Pair<Double, Double>? {
+        Log.d(TAG, "Fetching fresh location for ship MMSI $mmsi from API")
+
+        return try {
+            val refreshResult = shipRepository.refreshShipLocationByMmsi(mmsi)
+
+            if (refreshResult.isSuccess) {
+                val refreshedShip = refreshResult.getOrNull()
+                if (refreshedShip != null) {
+                    Log.d(
+                        TAG,
+                        "Fresh ship location obtained: ${refreshedShip.latitude}, ${refreshedShip.longitude}"
+                    )
+                    Pair(refreshedShip.latitude, refreshedShip.longitude)
+                } else {
+                    Log.w(TAG, "Ship $mmsi not found from API")
+                    null
+                }
+            } else {
+                Log.w(
+                    TAG,
+                    "API refresh failed for ship $mmsi: ${refreshResult.exceptionOrNull()?.message}"
+                )
+                null
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Exception fetching ship location: ${e.message}", e)
+            null
+        }
     }
 
     /**
@@ -192,43 +169,5 @@ class LocationRepository(
             context,
             Manifest.permission.ACCESS_COARSE_LOCATION
         ) == PackageManager.PERMISSION_GRANTED
-    }
-
-    /**
-     * Get information about the selected ship (if any)
-     *
-     * @return NearbyShip object or null if no ship is selected or not found
-     */
-    suspend fun getSelectedShip(): fi.pp.tee.laivahalytin.data.model.NearbyShip? {
-        val mmsi = appSettingsDao.getSelectedShipMmsi()
-        if (mmsi == null) {
-            Log.d(TAG, "No ship selected")
-            return null
-        }
-        val ship = nearbyShipDao.getNearbyShip(mmsi)
-        if (ship == null) {
-            Log.w(TAG, "Selected ship MMSI $mmsi not found in database")
-        } else {
-            Log.d(TAG, "Selected ship: ${ship.name} (MMSI: $mmsi)")
-        }
-        return ship
-    }
-
-    /**
-     * Check if ship location mode is currently active and functional
-     *
-     * @return true if using ship location and ship data is available and fresh
-     */
-    suspend fun isShipLocationActive(): Boolean {
-        val appSettings = appSettingsDao.getAppSettings() ?: return false
-        if (!appSettings.useShipAsLocation || appSettings.selectedShipMmsi == null) {
-            Log.d(TAG, "Ship location mode not enabled")
-            return false
-        }
-
-        val shipLocation = getShipLocation(appSettings.selectedShipMmsi)
-        val isActive = shipLocation != null
-        Log.d(TAG, "Ship location mode active: $isActive (MMSI: ${appSettings.selectedShipMmsi})")
-        return isActive
     }
 }
