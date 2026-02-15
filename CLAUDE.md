@@ -4,7 +4,7 @@
 
 Finnish Android app monitoring ship arrivals/departures at Finnish ports using Digitraffic Marine API. Users receive alerts based on configured time offsets and can track nearby ships via AIS data.
 
-**Stack:** Kotlin, MVVM, Room, Retrofit, Coroutines, AlarmManager  
+**Stack:** Kotlin, MVVM, Room, Retrofit, Coroutines, AlarmManager
 **Package:** `fi.pp.tee.laivahalytin`
 
 ## Architecture Quick Reference
@@ -16,14 +16,15 @@ ui/ → viewmodel/ → repository/ → [database/ | network/]
 ```
 
 - **ViewModels** extend `AndroidViewModel`, access singletons via `(application as LaivahalytinApplication)`
-- **Repositories** encapsulate Room DAOs + Retrofit service calls
-- **Services** (`service/`) handle background work: `AlertService` (core alert logic), `AlarmManagerScheduler` (periodic checks)
+- **Repositories** encapsulate Room DAOs + Retrofit service calls (PortRepository, ShipRepository, LocationRepository)
+- **Services** (`service/`) handle background work: `AlertService` (core alert logic), `AlarmManagerScheduler` (periodic checks), `LocationService` (GPS operations), `NotificationService` (notification display)
 
 ### Key Singletons (LaivahalytinApplication)
 
 - `database` - Room database with 7 entities (Port, PortSettings, AppSettings, PortCall, NearbyShip, AlertHistory, BlockedShip)
 - `apiService` - Retrofit client for Digitraffic API
-- `portRepository`, `alertService` - Domain logic
+- `portRepository` - Port data management
+- `alertService` - Alert processing and scheduling
 
 ## Critical Patterns
 
@@ -37,7 +38,7 @@ Database is v2 with `fallbackToDestructiveMigration()`. When modifying entities:
 
 ### Alert Timing Logic
 
-Alerts trigger at `estimatedTime - offset`. Example: departure alert 30min before ETD means alert fires at `ETD - 30min`.  
+Alerts trigger at `estimatedTime - offset`. Example: departure alert 30min before ETD means alert fires at `ETD - 30min`.
 See [AlertService.kt](app/src/main/java/fi/pp/tee/laivahalytin/service/AlertService.kt) `processArrivalAlerts()` and `processDepartureAlerts()`.
 
 ### RecyclerView Adapters
@@ -54,16 +55,19 @@ Query ±24 hours from current time for port calls. Format: ISO 8601. See [AlertS
 
 ## Essential Files
 
-| File                                                                                                    | Purpose                                                                            |
-| ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| [LaivahalytinApplication.kt](app/src/main/java/fi/pp/tee/laivahalytin/LaivahalytinApplication.kt)       | App initialization, singletons (database, apiService, repositories)                |
-| [DataModels.kt](app/src/main/java/fi/pp/tee/laivahalytin/data/model/DataModels.kt)                      | All 7 Room entities                                                                |
-| [Daos.kt](app/src/main/java/fi/pp/tee/laivahalytin/data/database/Daos.kt)                               | All DAO interfaces                                                                 |
-| [AlertService.kt](app/src/main/java/fi/pp/tee/laivahalytin/service/AlertService.kt)                     | Core alert processing and API polling logic                                        |
-| [DigitrafficApiService.kt](app/src/main/java/fi/pp/tee/laivahalytin/network/DigitrafficApiService.kt)   | Retrofit API endpoints                                                             |
-| [LocationRepository.kt](app/src/main/java/fi/pp/tee/laivahalytin/data/repository/LocationRepository.kt) | Centralized location handling (GPS & ship-based location)                          |
-| [ShipRepository.kt](app/src/main/java/fi/pp/tee/laivahalytin/data/repository/ShipRepository.kt)         | Ship data fetching and caching                                                     |
-| [MainActivity.kt](app/src/main/java/fi/pp/tee/laivahalytin/ui/MainActivity.kt)                          | TabLayout + ViewPager2 with 5 tabs (Ports, Port Settings, Ships, Nearby, Settings) |
+| File | Purpose |
+| --- | --- |
+| [LaivahalytinApplication.kt](app/src/main/java/fi/pp/tee/laivahalytin/LaivahalytinApplication.kt) | App initialization, singletons (database, apiService, repositories) |
+| [DataModels.kt](app/src/main/java/fi/pp/tee/laivahalytin/data/model/DataModels.kt) | All 7 Room entities |
+| [Daos.kt](app/src/main/java/fi/pp/tee/laivahalytin/data/database/Daos.kt) | All DAO interfaces |
+| [AlertService.kt](app/src/main/java/fi/pp/tee/laivahalytin/service/AlertService.kt) | Core alert processing and API polling logic |
+| [DigitrafficApiService.kt](app/src/main/java/fi/pp/tee/laivahalytin/network/DigitrafficApiService.kt) | Retrofit API endpoints |
+| [LocationRepository.kt](app/src/main/java/fi/pp/tee/laivahalytin/data/repository/LocationRepository.kt) | Centralized location handling (GPS & ship-based location) |
+| [ShipRepository.kt](app/src/main/java/fi/pp/tee/laivahalytin/data/repository/ShipRepository.kt) | Ship data fetching and caching |
+| [MainActivity.kt](app/src/main/java/fi/pp/tee/laivahalytin/ui/MainActivity.kt) | TabLayout + ViewPager2 with 4 tabs (Nearby, Ships, Ports, Settings) |
+| [LocationService.kt](app/src/main/java/fi/pp/tee/laivahalytin/service/LocationService.kt) | GPS location service using FusedLocationProviderClient |
+| [NotificationService.kt](app/src/main/java/fi/pp/tee/laivahalytin/service/NotificationService.kt) | Notification creation and display for alerts |
+| [ApiModels.kt](app/src/main/java/fi/pp/tee/laivahalytin/network/model/ApiModels.kt) | All API response data classes |
 
 ## Build & Test
 
@@ -83,7 +87,7 @@ Query ±24 hours from current time for port calls. Format: ISO 8601. See [AlertS
 ### Adding New API Endpoint
 
 1. Add method to [DigitrafficApiService.kt](app/src/main/java/fi/pp/tee/laivahalytin/network/DigitrafficApiService.kt)
-2. Create response models in `network/model/ApiModels.kt`
+2. Create response models in [ApiModels.kt](app/src/main/java/fi/pp/tee/laivahalytin/network/model/ApiModels.kt)
 3. Update repository to call endpoint
 4. Consume in ViewModel/Service
 
@@ -96,7 +100,7 @@ Query ±24 hours from current time for port calls. Format: ISO 8601. See [AlertS
 
 ### Background Work
 
-App uses `AlarmManager` (not WorkManager) for exact alert timing. Flow:  
+App uses `AlarmManager` (not WorkManager) for exact alert timing. Flow:
 `AlarmManagerScheduler` → `AlertCheckReceiver` → `AlertService.checkAlertsForSelectedPorts()`
 
 ## Project Conventions
@@ -106,6 +110,8 @@ App uses `AlarmManager` (not WorkManager) for exact alert timing. Flow:
 - **ViewBinding:** Enabled, use `binding.viewId` in fragments/activities
 - **Coroutines:** Use `viewModelScope`/`CoroutineScope(Dispatchers.IO)` for background work
 - **Date handling:** `java.util.Date` with Room TypeConverters in [Converters.kt](app/src/main/java/fi/pp/tee/laivahalytin/data/database/Converters.kt)
+- **Utilities:** Shared utility functions in `util/` package (e.g., [PortCallUtils.kt](app/src/main/java/fi/pp/tee/laivahalytin/util/PortCallUtils.kt) for port call operations)
+- **Comment policy:** Comment non-obvious logic; avoid self-explanatory and diary-style comments
 
 ## Ship as Location Feature
 
