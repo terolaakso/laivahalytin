@@ -1,26 +1,13 @@
 package fi.pp.tee.laivahalytin.service
 
-import android.content.Context
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
-import fi.pp.tee.laivahalytin.service.LocationService
-import kotlinx.coroutines.runBlocking
-import org.junit.Before
+import fi.pp.tee.laivahalytin.util.GeoUtils
 import org.junit.Test
 import org.junit.runner.RunWith
 import kotlin.math.abs
 
 @RunWith(AndroidJUnit4::class)
 class LocationServiceTest {
-
-    private lateinit var context: Context
-    private lateinit var locationService: LocationService
-
-    @Before
-    fun setup() {
-        context = InstrumentationRegistry.getInstrumentation().targetContext
-        locationService = LocationService(context)
-    }
 
     @Test
     fun testDistanceCalculation() {
@@ -30,7 +17,7 @@ class LocationServiceTest {
         val turkuLat = 60.4518
         val turkuLon = 22.2666
 
-        val distance = locationService.calculateDistance(
+        val distance = GeoUtils.calculateDistance(
             helsinkiLat, helsinkiLon, turkuLat, turkuLon
         )
 
@@ -41,32 +28,16 @@ class LocationServiceTest {
     }
 
     @Test
-    fun testDistanceToShip() {
-        val userLocation = LocationService.UserLocation(
-            latitude = 60.1699,
-            longitude = 24.9384
-        )
-
+    fun testDistanceToNearbyPoint() {
         // Ship near Helsinki (about 1km away)
-        val shipLat = 60.1799
-        val shipLon = 24.9384
-
-        val distance = locationService.calculateDistanceToShip(
-            userLocation, shipLat, shipLon
+        val distance = GeoUtils.calculateDistance(
+            60.1699, 24.9384,
+            60.1799, 24.9384
         )
 
         // Should be approximately 1km
         assert(distance < 2.0) {
             "Expected distance less than 2km, got ${distance}km"
         }
-    }
-
-    @Test
-    fun testPermissionCheck() {
-        // This test just verifies the method doesn't crash
-        val hasPermission = locationService.hasLocationPermission()
-        // Result depends on device/emulator permission state
-        // Just verify it returns a boolean without crashing
-        assert(hasPermission is Boolean)
     }
 }

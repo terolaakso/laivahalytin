@@ -17,6 +17,7 @@ import fi.pp.tee.laivahalytin.data.repository.LocationRepository
 import fi.pp.tee.laivahalytin.data.repository.ShipRepository
 import fi.pp.tee.laivahalytin.network.DigitrafficApiService
 import fi.pp.tee.laivahalytin.network.model.ApiPortCall
+import fi.pp.tee.laivahalytin.util.GeoUtils
 import fi.pp.tee.laivahalytin.util.PortCallUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -39,7 +40,6 @@ class AlertService(
 ) {
 
     private val notificationService = NotificationService(context, portDao, appSettingsDao)
-    private val locationService = LocationService(context)
     private val shipRepository =
         ShipRepository(nearbyShipDao, apiService, portCallDao, appSettingsDao)
     private val locationRepository =
@@ -345,7 +345,7 @@ class AlertService(
             }
 
             // Get current location with fresh API fetch for ship-based location
-            val currentLocation = locationRepository.getCurrentLocation()
+            val currentLocation = locationRepository.getCurrentLocation(lowPower = true)
             if (currentLocation == null) {
                 Log.w(TAG, "Unable to get current location, skipping location-based alerts")
                 return
@@ -432,7 +432,7 @@ class AlertService(
             }
 
             // Calculate actual distance to ship
-            val distanceKm = locationService.calculateDistance(
+            val distanceKm = GeoUtils.calculateDistance(
                 currentLocation.first,
                 currentLocation.second,
                 ship.latitude,

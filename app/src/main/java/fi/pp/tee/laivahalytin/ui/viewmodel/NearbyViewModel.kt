@@ -14,6 +14,7 @@ import fi.pp.tee.laivahalytin.data.model.NearbyShipItem
 import fi.pp.tee.laivahalytin.data.model.PortCall
 import fi.pp.tee.laivahalytin.data.repository.LocationRepository
 import fi.pp.tee.laivahalytin.data.repository.ShipRepository
+import fi.pp.tee.laivahalytin.util.GeoUtils
 import fi.pp.tee.laivahalytin.util.PortCallUtils
 import kotlinx.coroutines.launch
 
@@ -73,7 +74,7 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
 
                 // Get current location (GPS or ship-based depending on settings)
                 // This uses the centralized logic from LocationRepository
-                val currentLocation = locationRepository.getCurrentLocation()
+                val currentLocation = locationRepository.getCurrentLocation(lowPower = false)
                 if (currentLocation == null) {
                     _errorMessage.value = "Sijaintia ei voitu määrittää"
                     _nearbyShips.value = emptyList()
@@ -88,7 +89,7 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
 
                 // Convert to NearbyShipItem and calculate current distances
                 val nearbyShipItems = nearbyShips.map { ship ->
-                    val distance = calculateDistance(
+                    val distance = GeoUtils.calculateDistance(
                         referenceLocation.first, referenceLocation.second,
                         ship.latitude, ship.longitude
                     )
@@ -170,7 +171,7 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
                 val radiusKm = settings?.alertDistanceKm ?: 10.0
 
                 // Get current location with fresh API fetch for ship-based location
-                val currentLocation = locationRepository.getCurrentLocation()
+                val currentLocation = locationRepository.getCurrentLocation(lowPower = false)
                 if (currentLocation == null) {
                     _errorMessage.value = "Sijaintia ei voitu määrittää"
                     _isLoading.value = false
@@ -339,25 +340,4 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    /**
-     * Calculate distance between two coordinates using Haversine formula
-     * @return Distance in kilometers
-     */
-    private fun calculateDistance(
-        lat1: Double, lon1: Double,
-        lat2: Double, lon2: Double
-    ): Double {
-        val earthRadiusKm = 6371.0
-
-        val dLat = Math.toRadians(lat2 - lat1)
-        val dLon = Math.toRadians(lon2 - lon1)
-
-        val a = kotlin.math.sin(dLat / 2) * kotlin.math.sin(dLat / 2) +
-                kotlin.math.cos(Math.toRadians(lat1)) * kotlin.math.cos(Math.toRadians(lat2)) *
-                kotlin.math.sin(dLon / 2) * kotlin.math.sin(dLon / 2)
-
-        val c = 2 * kotlin.math.atan2(kotlin.math.sqrt(a), kotlin.math.sqrt(1 - a))
-
-        return earthRadiusKm * c
-    }
 }
