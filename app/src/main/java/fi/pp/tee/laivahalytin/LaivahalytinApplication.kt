@@ -32,7 +32,7 @@ class LaivahalytinApplication : Application() {
     val database by lazy {
         Room.databaseBuilder(
             applicationContext, AppDatabase::class.java, "laivahalytin_database"
-        ).addMigrations().fallbackToDestructiveMigration().build()
+        ).addMigrations().fallbackToDestructiveMigration(true).build()
     }
 
     // API Service

@@ -96,7 +96,7 @@ class NearbyShipsAdapter(
                     root.setStrokeWidth(3)
                     val typedValue = TypedValue()
                     root.context.theme.resolveAttribute(
-                        com.google.android.material.R.attr.colorPrimary,
+                        android.R.attr.colorPrimary,
                         typedValue,
                         true
                     )
