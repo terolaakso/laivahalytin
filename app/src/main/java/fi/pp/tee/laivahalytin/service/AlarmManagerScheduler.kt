@@ -13,7 +13,7 @@ import java.util.Calendar
  * similar to how alarm clock apps work
  *
  * Manages two separate polling schedules:
- * - Port calls: Fixed 15-minute interval
+ * - Port calls: Fixed 30-minute interval
  * - Nearby ships: Configurable interval (from app settings)
  */
 class AlarmManagerScheduler(private val context: Context) {
@@ -28,7 +28,7 @@ class AlarmManagerScheduler(private val context: Context) {
     private val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
     /**
-     * Schedule port calls polling using AlarmManager with fixed 15-minute interval
+     * Schedule port calls polling using AlarmManager with fixed 30-minute interval
      * This bypasses most Android background restrictions
      */
     fun schedulePortCallsPolling() {
@@ -57,7 +57,7 @@ class AlarmManagerScheduler(private val context: Context) {
                 TAG,
                 "Scheduled port calls polling for ${
                     java.text.SimpleDateFormat("HH:mm:ss").format(nextCheckTime)
-                } (15 min interval)"
+                } ($PORT_CALLS_INTERVAL_MINUTES min interval)"
             )
         } catch (e: SecurityException) {
             Log.w(TAG, "Cannot schedule exact alarm, falling back to inexact: ${e.message}")

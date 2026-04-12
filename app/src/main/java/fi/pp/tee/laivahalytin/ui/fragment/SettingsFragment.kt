@@ -215,56 +215,6 @@ class SettingsFragment : Fragment() {
             showBatteryOptimizationDialog()
         }
 
-        // Debug button
-        binding.buttonDebugWorker.setOnClickListener {
-            showAlarmManagerStatusDialog()
-        }
-    }
-
-    private fun showAlarmManagerStatusDialog() {
-        val context = requireContext()
-        val scheduler = AlarmManagerScheduler(context)
-        val app = context.applicationContext as LaivahalytinApplication
-
-        try {
-            val appSettings = app.database.appSettingsDao().getAppSettingsSyncBlocking()
-            val nearbyShipsInterval = appSettings?.syncIntervalMinutes ?: 15
-            
-            val message = buildString {
-                appendLine("⏰ AlarmManager Status:")
-                appendLine()
-                appendLine("✅ Luotettava ajastus käytössä")
-                appendLine("📊 Satamalähdöt ja saapumiset: 15 minuutin välein (kiinteä)")
-                appendLine("🚢 Lähistöllä olevat alukset: $nearbyShipsInterval minuutin välein (asetettava)")
-                appendLine("💤 Toimii myös lepotilassa")
-
-                if (scheduler.canScheduleExactAlarms()) {
-                    appendLine("⚡ Tarkat hälytykset sallittu")
-                } else {
-                    appendLine("⚠️ Tarkkojen hälytysten oikeus puuttuu")
-                }
-
-                val backgroundStatus = app.checkBackgroundRestrictions()
-                appendLine()
-                appendLine("Taustakäsittelyn tila: $backgroundStatus")
-            }
-
-            MaterialAlertDialogBuilder(context)
-                .setTitle("Hälytysten ajastus")
-                .setMessage(message)
-                .setPositiveButton("OK", null)
-                .setNeutralButton("Testaa heti") { _, _ ->
-                    app.checkAlertsImmediately()
-                }
-                .show()
-
-        } catch (e: Exception) {
-            MaterialAlertDialogBuilder(context)
-                .setTitle("AlarmManager Status")
-                .setMessage("Virhe: ${e.message}")
-                .setPositiveButton("OK", null)
-                .show()
-        }
     }
 
     private fun showBatteryOptimizationDialog() {

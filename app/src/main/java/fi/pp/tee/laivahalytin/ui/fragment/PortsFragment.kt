@@ -161,7 +161,7 @@ class PortsFragment : Fragment() {
     }
     
     private fun updateEmptyState(isEmpty: Boolean) {
-        if (isEmpty && !viewModel.isLoading.value!!) {
+        if (isEmpty && viewModel.isLoading.value != true) {
             binding.textViewEmpty.visibility = View.VISIBLE
             binding.textViewEmpty.text = "Ei satamia saatavilla"
         } else {

@@ -81,7 +81,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:text="Satamalähdöt ja saapumiset päivitetään kiinteällä 15 minuutin välillä."
+                    android:text="Satamalähdöt ja saapumiset päivitetään kiinteällä 30 minuutin välillä."
                     android:textAppearance="?attr/textAppearanceBodySmall"
                     android:textColor="?attr/colorOnSurfaceVariant" />
 
@@ -397,13 +397,6 @@
                     android:layout_marginTop="8dp"
                     android:text="Tarkista käyttöoikeudet" />
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/buttonDebugWorker"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:text="Taustakäsittelyn debug" />
 
             </LinearLayout>
 

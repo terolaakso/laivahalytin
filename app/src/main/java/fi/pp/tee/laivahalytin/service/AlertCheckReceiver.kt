@@ -14,7 +14,7 @@ import kotlinx.coroutines.launch
  * Similar to how alarm clock apps wake up and trigger alarms
  *
  * Handles two separate polling actions:
- * - ACTION_CHECK_PORT_CALLS: Polls port calls (fixed 15-min interval)
+ * - ACTION_CHECK_PORT_CALLS: Polls port calls (fixed 30-min interval)
  * - ACTION_CHECK_NEARBY_SHIPS: Polls nearby ships (configurable interval)
  */
 class AlertCheckReceiver : BroadcastReceiver() {

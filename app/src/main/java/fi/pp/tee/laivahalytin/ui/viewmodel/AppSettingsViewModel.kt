@@ -27,6 +27,8 @@ class AppSettingsViewModel(application: Application) : AndroidViewModel(applicat
     private val _selectedShip = MutableLiveData<NearbyShip?>()
     val selectedShip: LiveData<NearbyShip?> = _selectedShip
     
+    private val appSettingsLive = appSettingsDao.getAppSettingsLive()
+
     private val appSettingsObserver = Observer<AppSettings?> { settings ->
         if (settings != null) {
             _currentSettings.value = settings
@@ -40,11 +42,10 @@ class AppSettingsViewModel(application: Application) : AndroidViewModel(applicat
             }
         }
     }
-    
+
     init {
         loadAppSettings()
-        // Observe settings changes from DB so UI reflects updates made elsewhere
-        appSettingsDao.getAppSettingsLive().observeForever(appSettingsObserver)
+        appSettingsLive.observeForever(appSettingsObserver)
     }
     
     private fun loadAppSettings() {
@@ -192,9 +193,6 @@ class AppSettingsViewModel(application: Application) : AndroidViewModel(applicat
     override fun onCleared() {
         super.onCleared()
         // Avoid leaks from observeForever
-        try {
-            appSettingsDao.getAppSettingsLive().removeObserver(appSettingsObserver)
-        } catch (_: Exception) {
-        }
+        appSettingsLive.removeObserver(appSettingsObserver)
     }
 }

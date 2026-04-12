@@ -67,9 +67,10 @@ class ShipRepository(
                 }
 
                 val ships =
-                    shipFeatures.filter { ship -> 
+                    shipFeatures.filter { ship ->
+                        ship.geometry.coordinates.size >= 2 &&
                         // Keep ship if it meets minimum speed OR if it's the selected ship (used as location)
-                        (ship.properties.sog ?: 0.0) >= MINIMUM_SPEED || ship.properties.mmsi == selectedShipMmsi
+                        ((ship.properties.sog ?: 0.0) >= MINIMUM_SPEED || ship.properties.mmsi == selectedShipMmsi)
                     }.map { feature ->
                             val now = Date()
                             val mmsi = feature.properties.mmsi
@@ -150,7 +151,7 @@ class ShipRepository(
                 )
 
                 // Find the ship with matching MMSI
-                val targetShip = shipFeatures.find { it.properties.mmsi == mmsi }
+                val targetShip = shipFeatures.find { it.properties.mmsi == mmsi && it.geometry.coordinates.size >= 2 }
                 if (targetShip != null) {
                     val now = Date()
 

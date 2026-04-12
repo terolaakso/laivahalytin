@@ -66,19 +66,6 @@ class AlertService(
     }
 
     /**
-     * Resolve port name from port ID, falling back to port ID if not found
-     */
-    private suspend fun resolvePortName(portId: String): String {
-        return try {
-            val port = portDao.getPort(portId)
-            port?.name ?: portId
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed to resolve port name for $portId: ${e.message}")
-            portId
-        }
-    }
-
-    /**
      * Fetch port calls using both ETA and ETD queries
      */
     private suspend fun fetchAllPortCalls(portId: String): List<ApiPortCall> {
@@ -151,7 +138,7 @@ class AlertService(
     }
 
     /**
-     * Poll port calls for all enabled ports (fixed 15-minute interval)
+     * Poll port calls for all enabled ports (fixed 30-minute interval)
      * This method is called separately from nearby ships polling
      */
     suspend fun checkPortCalls(): Result<Unit> = withContext(Dispatchers.IO) {

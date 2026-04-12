@@ -12,7 +12,6 @@ import fi.pp.tee.laivahalytin.data.database.AppSettingsDao
 import fi.pp.tee.laivahalytin.data.database.PortDao
 import fi.pp.tee.laivahalytin.data.model.PortCall
 import fi.pp.tee.laivahalytin.ui.MainActivity
-import kotlinx.coroutines.runBlocking
 import java.util.Locale
 
 class NotificationService(
@@ -27,21 +26,19 @@ class NotificationService(
     /**
      * Resolve port name from port ID, falling back to port ID if not found
      */
-    private fun resolvePortName(portId: String): String {
+    private suspend fun resolvePortName(portId: String): String {
         return try {
-            runBlocking {
-                val port = portDao.getPort(portId)
-                port?.name ?: portId
-            }
+            val port = portDao.getPort(portId)
+            port?.name ?: portId
         } catch (e: Exception) {
             Log.w("NotificationService", "Failed to resolve port name for $portId: ${e.message}")
             portId
         }
     }
 
-    fun showShipAlert(portCall: PortCall, distanceKm: Double?) {
+    suspend fun showShipAlert(portCall: PortCall, distanceKm: Double?) {
         // Check if notifications are enabled in app settings
-        val appSettings = runBlocking { appSettingsDao.getAppSettings() }
+        val appSettings = appSettingsDao.getAppSettings()
         if (appSettings?.notificationsEnabled != true) {
             Log.d("NotificationService", "Notifications disabled in settings, skipping notification")
             return
