@@ -37,8 +37,31 @@
 
         </LinearLayout>
 
-        <!-- Arrival Alerts Section -->
+        <!-- Master monitoring switch -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="24dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/monitor_port"
+                android:textAppearance="?attr/textAppearanceTitleMedium" />
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/switchMonitorPort"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content" />
+
+        </LinearLayout>
+
+        <!-- Arrival Section -->
         <com.google.android.material.card.MaterialCardView
+            android:id="@+id/cardArrival"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="16dp"
@@ -50,41 +73,24 @@
                 android:orientation="vertical"
                 android:padding="16dp">
 
-                <LinearLayout
+                <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="16dp"
-                    android:orientation="horizontal"
-                    android:gravity="center_vertical">
-
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="Saapumishälytykset"
-                        android:textAppearance="?attr/textAppearanceTitleMedium" />
-
-                    <com.google.android.material.switchmaterial.SwitchMaterial
-                        android:id="@+id/switchArrivalAlerts"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:checked="true" />
-
-                </LinearLayout>
+                    android:text="@string/arrival_section_title"
+                    android:textAppearance="?attr/textAppearanceTitleMedium" />
 
                 <LinearLayout
                     android:id="@+id/layoutArrivalSettings"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:animateLayoutChanges="true">
+                    android:orientation="vertical">
 
-                    <!-- Time-based arrival alert -->
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginBottom="8dp"
-                        android:text="Hälytä ennen arvioitua saapumisaikaa"
+                        android:text="@string/show_before_arrival"
                         android:textAppearance="?attr/textAppearanceBodyLarge" />
 
                     <LinearLayout
@@ -152,8 +158,9 @@
 
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- Departure Alerts Section -->
+        <!-- Departure Section -->
         <com.google.android.material.card.MaterialCardView
+            android:id="@+id/cardDeparture"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="16dp"
@@ -165,41 +172,24 @@
                 android:orientation="vertical"
                 android:padding="16dp">
 
-                <LinearLayout
+                <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="16dp"
-                    android:orientation="horizontal"
-                    android:gravity="center_vertical">
-
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="Lähtöhälytykset"
-                        android:textAppearance="?attr/textAppearanceTitleMedium" />
-
-                    <com.google.android.material.switchmaterial.SwitchMaterial
-                        android:id="@+id/switchDepartureAlerts"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:checked="true" />
-
-                </LinearLayout>
+                    android:text="@string/departure_section_title"
+                    android:textAppearance="?attr/textAppearanceTitleMedium" />
 
                 <LinearLayout
                     android:id="@+id/layoutDepartureSettings"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:animateLayoutChanges="true">
+                    android:orientation="vertical">
 
-                    <!-- Time-based departure alert -->
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginBottom="12dp"
-                        android:text="Hälytä suhteessa lähtöaikaan"
+                        android:text="@string/show_relative_to_departure"
                         android:textAppearance="?attr/textAppearanceBodyLarge" />
 
                     <!-- Before/After Radio Group -->

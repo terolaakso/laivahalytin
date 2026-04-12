@@ -57,6 +57,9 @@ interface PortSettingsDao {
     @Query("SELECT * FROM port_settings")
     suspend fun getAllPortSettings(): List<PortSettings>
 
+    @Query("SELECT * FROM port_settings")
+    fun getAllPortSettingsLive(): LiveData<List<PortSettings>>
+
     @Query("SELECT COUNT(*) > 0 FROM port_settings WHERE portId = :portId AND (arrivalAlertEnabled = 1 OR departureAlertEnabled = 1)")
     suspend fun hasEnabledAlerts(portId: String): Boolean
 
@@ -152,6 +155,9 @@ interface AlertHistoryDao {
 
     @Query("DELETE FROM alert_history WHERE id = :id")
     suspend fun deleteAlert(id: Long)
+
+    @Query("DELETE FROM alert_history WHERE portId = :portId")
+    suspend fun deleteAlertsForPort(portId: String)
 }
 
 @Dao

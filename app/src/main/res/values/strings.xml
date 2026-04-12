@@ -14,12 +14,20 @@
     <string name="loading_ports">Ladataan satamia...</string>
     <string name="error_loading_ports">Virhe ladattaessa satamia</string>
     <string name="select_country">Valitse maa</string>
-    <string name="port_checkbox_hint">Ruksi = satamassa on aktiivisia hälytyksiä</string>
-    
+    <string name="monitor_port">Seuraa satamaa</string>
+    <string name="sort_ports">Järjestä satamat</string>
+    <string name="sort_alphabetical">Aakkosjärjestys</string>
+    <string name="sort_distance">Etäisyys</string>
+    <string name="sort_alerts_first">Valitut ensin</string>
+
     <!-- Port settings -->
     <string name="port_settings_title">Sataman asetukset</string>
-    <string name="arrival_alerts">Saapumishälytykset</string>
-    <string name="departure_alerts">Lähtöhälytykset</string>
+    <string name="arrival_section_title">Saapuminen</string>
+    <string name="departure_section_title">Lähtö</string>
+    <string name="show_before_arrival">Näytä ennen arvioitua saapumisaikaa</string>
+    <string name="show_relative_to_departure">Näytä suhteessa lähtöaikaan</string>
+    <string name="arrival_alerts">Saapuminen</string>
+    <string name="departure_alerts">Lähtö</string>
     <string name="time_before_arrival">Aika ennen saapumista</string>
     <string name="time_before_departure">Aika ennen lähtöä</string>
     <string name="departure_time_explanation">Negatiiviset arvot = ennen lähtöä, positiiviset = lähdön jälkeen</string>

@@ -5,6 +5,8 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_margin="4dp"
+    android:clickable="true"
+    android:focusable="true"
     app:cardCornerRadius="8dp"
     app:cardElevation="2dp"
     app:strokeWidth="1dp"
@@ -15,23 +17,15 @@
         android:layout_height="wrap_content"
         android:padding="16dp">
 
-        <CheckBox
-            android:id="@+id/checkboxPortSelected"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent" />
-
         <TextView
             android:id="@+id/textViewPortName"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
             android:layout_marginEnd="8dp"
             android:textAppearance="?attr/textAppearanceBodyLarge"
             android:textStyle="bold"
-            app:layout_constraintEnd_toStartOf="@+id/buttonPortSettings"
-            app:layout_constraintStart_toEndOf="@+id/checkboxPortSelected"
+            app:layout_constraintEnd_toStartOf="@+id/imageViewMonitored"
+            app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent"
             tools:text="Helsinki" />
 
@@ -39,25 +33,26 @@
             android:id="@+id/textViewPortCode"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
             android:layout_marginTop="4dp"
             android:layout_marginEnd="8dp"
             android:textAppearance="?attr/textAppearanceBodyMedium"
             android:textColor="?attr/colorOnSurfaceVariant"
-            app:layout_constraintEnd_toStartOf="@+id/buttonPortSettings"
-            app:layout_constraintStart_toEndOf="@+id/checkboxPortSelected"
+            app:layout_constraintEnd_toStartOf="@+id/imageViewMonitored"
+            app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@+id/textViewPortName"
             tools:text="FIHEL" />
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/buttonPortSettings"
-            style="@style/Widget.Material3.Button.IconButton"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:contentDescription="@string/port_settings_title"
-            app:icon="@drawable/ic_settings"
+        <ImageView
+            android:id="@+id/imageViewMonitored"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:contentDescription="@string/monitor_port"
+            android:src="@drawable/ic_visibility"
+            android:visibility="gone"
+            app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintTop_toTopOf="parent" />
+            app:layout_constraintTop_toTopOf="parent"
+            tools:visibility="visible" />
 
     </androidx.constraintlayout.widget.ConstraintLayout>
 

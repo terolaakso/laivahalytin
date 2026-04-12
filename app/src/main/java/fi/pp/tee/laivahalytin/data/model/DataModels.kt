@@ -13,7 +13,9 @@ data class Port(
     @PrimaryKey val portId: String,
     val name: String,
     val country: String,
-    val isSelected: Boolean = false
+    val isSelected: Boolean = false,
+    val latitude: Double? = null,
+    val longitude: Double? = null
 )
 
 @Entity(

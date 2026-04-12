@@ -76,11 +76,14 @@ class PortRepository(
     }
 
     private fun convertToPort(feature: SsnLocationFeature, isSelected: Boolean = false): Port {
+        val coords = feature.geometry?.coordinates
         return Port(
             portId = feature.properties.locode,
             name = feature.properties.locationName,
             country = feature.properties.country,
-            isSelected = isSelected
+            isSelected = isSelected,
+            latitude = coords?.getOrNull(1),
+            longitude = coords?.getOrNull(0)
         )
     }
 }

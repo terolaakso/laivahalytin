@@ -9,7 +9,13 @@ data class SsnLocations(
 )
 
 data class SsnLocationFeature(
+    val geometry: SsnLocationGeometry? = null,
     val properties: SsnLocationProperties
+)
+
+data class SsnLocationGeometry(
+    val type: String,
+    val coordinates: List<Double>
 )
 
 data class SsnLocationProperties(

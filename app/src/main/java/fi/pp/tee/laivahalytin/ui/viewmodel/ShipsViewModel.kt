@@ -30,6 +30,7 @@ class ShipsViewModel(application: Application) : AndroidViewModel(application) {
     private val allPorts = portDao.getAllPorts()
     private val selectedPorts = portDao.getSelectedPorts()
     private val blockedShips = blockedShipDao.getAllBlockedShips()
+    private val allPortSettings = portSettingsDao.getAllPortSettingsLive()
 
     init {
         // Combine past alerts and future potential alerts
@@ -37,6 +38,7 @@ class ShipsViewModel(application: Application) : AndroidViewModel(application) {
         _shipsDisplayItems.addSource(allPorts) { combineSources() }
         _shipsDisplayItems.addSource(selectedPorts) { combineSources() }
         _shipsDisplayItems.addSource(blockedShips) { combineSources() }
+        _shipsDisplayItems.addSource(allPortSettings) { combineSources() }
     }
 
     private fun combineSources() {

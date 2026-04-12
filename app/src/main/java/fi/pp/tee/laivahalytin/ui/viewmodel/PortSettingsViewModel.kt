@@ -13,87 +13,91 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class PortSettingsViewModel(application: Application) : AndroidViewModel(application) {
-    
+
     private val app = application as LaivahalytinApplication
     private val database = app.database
     private val portSettingsDao = database.portSettingsDao()
-    private val portDao = database.portDao()
-    
+    private val portCallDao = database.portCallDao()
+    private val alertHistoryDao = database.alertHistoryDao()
+    private val portRepository = app.portRepository
+
     private val _currentSettings = MutableLiveData<PortSettings>()
     val currentSettings: LiveData<PortSettings> = _currentSettings
-    
+
+    private val _isMonitoring = MutableLiveData<Boolean>()
+    val isMonitoring: LiveData<Boolean> = _isMonitoring
+
     private val _isLoading = MutableLiveData<Boolean>(false)
     val isLoading: LiveData<Boolean> = _isLoading
-    
+
     // Debounce job for saving settings
     private var saveJob: Job? = null
-    
+
+    private var currentPortId: String = ""
+
     fun loadPortSettings(portId: String) {
-        Log.d("PortSettingsViewModel", "Loading settings for port: $portId")
+        currentPortId = portId
         viewModelScope.launch {
             try {
                 _isLoading.value = true
-                
-                val settings = portSettingsDao.getPortSettings(portId) ?: PortSettings(portId = portId)
-                _currentSettings.value = settings
-                
-                // Update port selection based on whether any alerts are enabled
-                val existingSettings = portSettingsDao.getPortSettings(portId)
-                if (existingSettings != null) {
-                    val hasEnabledAlerts = existingSettings.arrivalAlertEnabled || existingSettings.departureAlertEnabled
-                    portDao.updatePortSelection(portId, hasEnabledAlerts)
-                }
-                
+                val settings = portSettingsDao.getPortSettings(portId)
+                _currentSettings.value = settings ?: PortSettings(portId = portId)
+                // Port is monitored only if settings exist in DB with alerts enabled
+                _isMonitoring.value = settings != null &&
+                        (settings.arrivalAlertEnabled || settings.departureAlertEnabled)
                 _isLoading.value = false
-                Log.d("PortSettingsViewModel", "Settings loaded successfully")
             } catch (e: Exception) {
                 Log.e("PortSettingsViewModel", "Error loading settings", e)
                 _isLoading.value = false
             }
         }
     }
-    
+
+    fun toggleMonitoring(enabled: Boolean) {
+        viewModelScope.launch {
+            if (enabled) {
+                // Enable monitoring: set Port.isSelected, create/update PortSettings with alerts enabled
+                portRepository.updatePortSelection(currentPortId, true)
+                val current = _currentSettings.value
+                if (current != null) {
+                    val updated = current.copy(
+                        arrivalAlertEnabled = true,
+                        departureAlertEnabled = true
+                    )
+                    _currentSettings.value = updated
+                    portSettingsDao.insertPortSettings(updated)
+                } else {
+                    val newSettings = PortSettings(portId = currentPortId)
+                    _currentSettings.value = newSettings
+                    portSettingsDao.insertPortSettings(newSettings)
+                }
+                _isMonitoring.value = true
+                app.checkPortAlertsImmediately(currentPortId)
+            } else {
+                // Disable monitoring: unset Port.isSelected, delete all port data
+                portRepository.updatePortSelection(currentPortId, false)
+                _currentSettings.value?.let { portSettingsDao.deletePortSettings(it) }
+                portCallDao.deletePortCallsForPort(currentPortId)
+                alertHistoryDao.deleteAlertsForPort(currentPortId)
+                // Reset UI to defaults (not persisted)
+                _currentSettings.value = PortSettings(portId = currentPortId)
+                _isMonitoring.value = false
+            }
+        }
+    }
+
     fun savePortSettings(settings: PortSettings) {
-        // Cancel previous save job to debounce rapid updates
         saveJob?.cancel()
         saveJob = viewModelScope.launch {
-            delay(300) // Debounce for 300ms
+            delay(300)
             try {
                 portSettingsDao.insertPortSettings(settings)
-                // Update port selection based on whether any alerts are enabled
-                val hasEnabledAlerts = settings.arrivalAlertEnabled || settings.departureAlertEnabled
-                portDao.updatePortSelection(settings.portId, hasEnabledAlerts)
-                
-                // If alerts are enabled, check for alerts immediately
-                if (hasEnabledAlerts) {
-                    app.checkPortAlertsImmediately(settings.portId)
-                }
             } catch (e: Exception) {
                 Log.e("PortSettingsViewModel", "Error saving settings", e)
             }
         }
     }
-    
-    fun updateArrivalAlertEnabled(enabled: Boolean) {
-        _currentSettings.value?.let { current ->
-            if (current.arrivalAlertEnabled != enabled) {
-                val updated = current.copy(arrivalAlertEnabled = enabled)
-                _currentSettings.value = updated
-                savePortSettings(updated)
-            }
-        }
-    }
-    
-    fun updateDepartureAlertEnabled(enabled: Boolean) {
-        _currentSettings.value?.let { current ->
-            if (current.departureAlertEnabled != enabled) {
-                val updated = current.copy(departureAlertEnabled = enabled)
-                _currentSettings.value = updated
-                savePortSettings(updated)
-            }
-        }
-    }
-    
+
     fun updateArrivalTimeOffset(hours: Int, minutes: Int) {
         _currentSettings.value?.let { current ->
             if (current.arrivalTimeOffsetHours != hours || current.arrivalTimeOffsetMinutes != minutes) {
@@ -106,7 +110,7 @@ class PortSettingsViewModel(application: Application) : AndroidViewModel(applica
             }
         }
     }
-    
+
     fun updateDepartureTimeOffset(hours: Int, minutes: Int) {
         _currentSettings.value?.let { current ->
             if (current.departureTimeOffsetHours != hours || current.departureTimeOffsetMinutes != minutes) {
@@ -119,7 +123,7 @@ class PortSettingsViewModel(application: Application) : AndroidViewModel(applica
             }
         }
     }
-    
+
     override fun onCleared() {
         super.onCleared()
         saveJob?.cancel()

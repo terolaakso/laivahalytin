@@ -6,6 +6,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
+import android.widget.PopupMenu
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -15,6 +16,7 @@ import fi.pp.tee.laivahalytin.databinding.FragmentPortsBinding
 import fi.pp.tee.laivahalytin.ui.PortSettingsActivity
 import fi.pp.tee.laivahalytin.ui.adapter.PortsAdapter
 import fi.pp.tee.laivahalytin.ui.viewmodel.PortSelectionViewModel
+import fi.pp.tee.laivahalytin.ui.viewmodel.PortSortMode
 
 class PortsFragment : Fragment() {
     
@@ -24,6 +26,7 @@ class PortsFragment : Fragment() {
     private val viewModel: PortSelectionViewModel by viewModels()
     private lateinit var portsAdapter: PortsAdapter
     private lateinit var countryAdapter: ArrayAdapter<String>
+    private var pendingScrollToTop = false
     
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -39,7 +42,7 @@ class PortsFragment : Fragment() {
         
         setupCountryDropdown()
         setupRecyclerView()
-        setupFab()
+        setupSortButton()
         observeViewModel()
     }
     
@@ -61,10 +64,7 @@ class PortsFragment : Fragment() {
     
     private fun setupRecyclerView() {
         portsAdapter = PortsAdapter(
-            onPortSelectionChanged = { port, isSelected ->
-                viewModel.togglePortSelection(port)
-            },
-            onPortSettingsClicked = { port ->
+            onPortClicked = { port ->
                 val intent = Intent(requireContext(), PortSettingsActivity::class.java).apply {
                     putExtra(PortSettingsActivity.EXTRA_PORT_ID, port.portId)
                     putExtra(PortSettingsActivity.EXTRA_PORT_NAME, port.name)
@@ -79,12 +79,36 @@ class PortsFragment : Fragment() {
         }
     }
     
-    private fun setupFab() {
-        binding.fabRefresh.setOnClickListener {
-            viewModel.refreshPorts()
+    private fun setupSortButton() {
+        binding.buttonSort.setOnClickListener { view ->
+            val popup = PopupMenu(requireContext(), view)
+            popup.menuInflater.inflate(R.menu.menu_port_sort, popup.menu)
+
+            val currentMode = viewModel.sortMode.value ?: PortSortMode.ALPHABETICAL
+            val checkedId = when (currentMode) {
+                PortSortMode.ALPHABETICAL -> R.id.sort_alphabetical
+                PortSortMode.DISTANCE -> R.id.sort_distance
+                PortSortMode.ALERTS_FIRST -> R.id.sort_alerts_first
+            }
+            popup.menu.findItem(checkedId)?.isChecked = true
+
+            val distanceItem = popup.menu.findItem(R.id.sort_distance)
+            distanceItem?.isEnabled = viewModel.isLocationAvailable.value == true
+
+            popup.setOnMenuItemClickListener { item ->
+                val mode = when (item.itemId) {
+                    R.id.sort_alphabetical -> PortSortMode.ALPHABETICAL
+                    R.id.sort_distance -> PortSortMode.DISTANCE
+                    R.id.sort_alerts_first -> PortSortMode.ALERTS_FIRST
+                    else -> return@setOnMenuItemClickListener false
+                }
+                viewModel.setSortMode(mode)
+                true
+            }
+            popup.show()
         }
     }
-    
+
     private fun observeViewModel() {
         viewModel.availableCountries.observe(viewLifecycleOwner) { countries ->
             countryAdapter.clear()
@@ -101,9 +125,19 @@ class PortsFragment : Fragment() {
             }
         }
         
-        viewModel.ports.observe(viewLifecycleOwner) { ports ->
-            portsAdapter.submitList(ports)
+        viewModel.sortedPorts.observe(viewLifecycleOwner) { ports ->
+            val scrollToTop = pendingScrollToTop
+            pendingScrollToTop = false
+            portsAdapter.submitList(ports) {
+                if (scrollToTop) {
+                    binding.recyclerViewPorts.scrollToPosition(0)
+                }
+            }
             updateEmptyState(ports.isEmpty())
+        }
+
+        viewModel.sortMode.observe(viewLifecycleOwner) {
+            pendingScrollToTop = true
         }
         
         viewModel.isLoading.observe(viewLifecycleOwner) { isLoading ->
