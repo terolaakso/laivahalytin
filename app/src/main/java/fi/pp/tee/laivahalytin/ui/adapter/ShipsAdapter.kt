@@ -37,6 +37,11 @@ class ShipsAdapter(
         holder.bind(getItem(position))
     }
 
+    fun getNextAlertPosition(): Int {
+        val now = Date()
+        return currentList.indexOfFirst { it.alertTime?.after(now) == true }
+    }
+
     inner class ShipViewHolder(
         private val binding: ItemAlertBinding
     ) : RecyclerView.ViewHolder(binding.root) {
@@ -227,10 +232,7 @@ class ShipsAdapter(
         }
 
         private fun getNextAlertPosition(): Int {
-            val now = Date()
-            return currentList.indexOfFirst { item ->
-                item.alertTime?.after(now) == true
-            }
+            return this@ShipsAdapter.getNextAlertPosition()
         }
     }
 

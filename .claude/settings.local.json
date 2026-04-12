@@ -3,7 +3,10 @@
     "allow": [
       "Bash(./gradlew.bat clean:*)",
       "Bash(./gradlew.bat test:*)",
-      "Bash(./gradlew assembleDebug:*)"
+      "Bash(./gradlew assembleDebug:*)",
+      "WebSearch",
+      "Bash(./gradlew test:*)",
+      "Bash(./gradlew assembleRelease)"
     ]
   }
 }

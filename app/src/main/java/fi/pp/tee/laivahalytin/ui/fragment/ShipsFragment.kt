@@ -18,6 +18,7 @@ class ShipsFragment : Fragment() {
 
     private lateinit var shipsAdapter: ShipsAdapter
     private val viewModel: ShipsViewModel by viewModels()
+    private var shouldScrollToNext = true
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -33,6 +34,26 @@ class ShipsFragment : Fragment() {
 
         setupRecyclerView()
         observeShips()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        shouldScrollToNext = true
+        scrollToNextAlert()
+    }
+
+    private fun scrollToNextAlert() {
+        if (!shouldScrollToNext) return
+        val pos = shipsAdapter.getNextAlertPosition()
+        if (pos >= 0) {
+            binding.recyclerViewShips.post {
+                val lm = binding.recyclerViewShips.layoutManager as LinearLayoutManager
+                val recyclerHeight = binding.recyclerViewShips.height
+                val scrollPos = if (pos + 1 < shipsAdapter.itemCount) pos + 1 else pos
+                lm.scrollToPositionWithOffset(scrollPos, recyclerHeight / 2)
+            }
+            shouldScrollToNext = false
+        }
     }
 
     private fun setupRecyclerView() {
@@ -55,6 +76,7 @@ class ShipsFragment : Fragment() {
                 binding.recyclerViewShips.visibility = View.VISIBLE
                 binding.textViewNoShips.visibility = View.GONE
                 shipsAdapter.submitList(ships)
+                scrollToNextAlert()
             }
         }
     }
