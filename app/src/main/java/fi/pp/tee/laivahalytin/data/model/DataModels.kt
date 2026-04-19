@@ -29,10 +29,10 @@ data class PortSettings(
     @PrimaryKey val portId: String,
     val arrivalAlertEnabled: Boolean = true,
     val departureAlertEnabled: Boolean = true,
-    val arrivalTimeOffsetHours: Int = 1,
+    val arrivalTimeOffsetHours: Int = 0,
     val arrivalTimeOffsetMinutes: Int = 0,
     val departureTimeOffsetHours: Int = 0,
-    val departureTimeOffsetMinutes: Int = -30 // 30 minutes before departure
+    val departureTimeOffsetMinutes: Int = 0
 )
 
 @Entity(tableName = "app_settings")
