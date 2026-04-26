@@ -4,10 +4,14 @@ import android.util.Log
 import fi.pp.tee.laivahalytin.data.database.AppSettingsDao
 import fi.pp.tee.laivahalytin.data.database.NearbyShipDao
 import fi.pp.tee.laivahalytin.data.model.NearbyShip
+import fi.pp.tee.laivahalytin.data.storage.FetchTimestamps
 import fi.pp.tee.laivahalytin.network.DigitrafficApiService
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.Date
+import java.util.concurrent.TimeUnit
 
 const val MINIMUM_SPEED = 1.0
 
@@ -15,8 +19,36 @@ class ShipRepository(
     private val nearbyShipDao: NearbyShipDao,
     private val apiService: DigitrafficApiService,
     private val portCallDao: fi.pp.tee.laivahalytin.data.database.PortCallDao,
-    private val appSettingsDao: AppSettingsDao
+    private val appSettingsDao: AppSettingsDao,
+    private val fetchTimestamps: FetchTimestamps
 ) {
+    private val refreshMutex = Mutex()
+
+    fun shouldRefreshNearbyShips(): Boolean =
+        shouldFetch(fetchTimestamps, force = false, nowMs = System.currentTimeMillis())
+
+    suspend fun refreshNearbyShips(
+        latitude: Double,
+        longitude: Double,
+        radiusKm: Double,
+        force: Boolean = false
+    ): Result<List<NearbyShip>> = refreshMutex.withLock {
+        val now = System.currentTimeMillis()
+        if (!shouldFetch(fetchTimestamps, force, now)) {
+            val ageMs = now - fetchTimestamps.lastFetchMs(FetchTimestamps.KEY_NEARBY_SHIPS)
+            Log.d(
+                "ShipRepository",
+                "Skipping nearby-ships fetch — throttled (last fetch ${ageMs / 1000}s ago, force=$force)"
+            )
+            return@withLock Result.success(emptyList())
+        }
+        val result = refreshShipLocationsByArea(latitude, longitude, radiusKm)
+        if (result.isSuccess) {
+            fetchTimestamps.setLastFetchMs(FetchTimestamps.KEY_NEARBY_SHIPS, now)
+        }
+        result
+    }
+
     /**
      * Generate time range for AIS location queries (last 30 minutes)
      * @return Pair of (fromTime, toTime) as epoch milliseconds for API
@@ -98,6 +130,16 @@ class ShipRepository(
                         }
 
                 nearbyShipDao.insertNearbyShips(ships)
+
+                // Drop ships that are no longer in the response (moved out of radius,
+                // stopped, etc.) so the table reflects the latest fetch. Preserve the
+                // selected ship if any — it doubles as a location reference.
+                val keepMmsis = keepMmsisAfterFetch(ships, selectedShipMmsi)
+                if (keepMmsis.isNotEmpty()) {
+                    nearbyShipDao.removeShipsNotInList(keepMmsis)
+                } else {
+                    nearbyShipDao.clearAllNearbyShips()
+                }
 
                 Result.success(ships)
             } else {
@@ -259,6 +301,30 @@ class ShipRepository(
         } catch (e: Exception) {
             Log.w("ShipRepository", "Error fetching ship metadata from API for MMSI $mmsi", e)
             null
+        }
+    }
+
+    companion object {
+        private val THROTTLE_MS = TimeUnit.MINUTES.toMillis(5)
+
+        fun shouldFetch(ts: FetchTimestamps, force: Boolean, nowMs: Long): Boolean {
+            if (force) return true
+            val last = ts.lastFetchMs(FetchTimestamps.KEY_NEARBY_SHIPS)
+            return nowMs - last >= THROTTLE_MS
+        }
+
+        // MMSIs to retain in nearby_ships after a successful area fetch:
+        // the freshly returned set, plus the user-selected ship if any so that a
+        // ship used as the location reference isn't pruned when it leaves the radius.
+        fun keepMmsisAfterFetch(
+            freshShips: List<NearbyShip>,
+            selectedMmsi: Long?
+        ): List<Long> {
+            val keep = freshShips.map { it.mmsi }.toMutableList()
+            if (selectedMmsi != null && !keep.contains(selectedMmsi)) {
+                keep.add(selectedMmsi)
+            }
+            return keep
         }
     }
 }

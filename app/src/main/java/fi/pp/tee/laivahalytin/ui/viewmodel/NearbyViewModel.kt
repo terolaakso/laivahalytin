@@ -13,7 +13,6 @@ import fi.pp.tee.laivahalytin.data.model.NearbyShip
 import fi.pp.tee.laivahalytin.data.model.NearbyShipItem
 import fi.pp.tee.laivahalytin.data.model.PortCall
 import fi.pp.tee.laivahalytin.data.repository.LocationRepository
-import fi.pp.tee.laivahalytin.data.repository.ShipRepository
 import fi.pp.tee.laivahalytin.util.GeoUtils
 import fi.pp.tee.laivahalytin.util.PortCallUtils
 import kotlinx.coroutines.launch
@@ -26,16 +25,15 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
     private val portCallDao = database.portCallDao()
     private val blockedShipDao = database.blockedShipDao()
 
-    private val shipRepository =
-        ShipRepository(nearbyShipDao, app.apiService, portCallDao, appSettingsDao)
+    private val shipRepository = app.shipRepository
     private val locationRepository =
         LocationRepository(application, appSettingsDao, nearbyShipDao, shipRepository)
 
     private val _nearbyShips = MediatorLiveData<List<NearbyShipItem>>()
     val nearbyShips: LiveData<List<NearbyShipItem>> = _nearbyShips
 
-    private val _isLoading = MutableLiveData<Boolean>()
-    val isLoading: LiveData<Boolean> = _isLoading
+    private val _isRefreshing = MutableLiveData<Boolean>()
+    val isRefreshing: LiveData<Boolean> = _isRefreshing
 
     private val _errorMessage = MutableLiveData<String?>()
     val errorMessage: LiveData<String?> = _errorMessage
@@ -156,25 +154,33 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun refreshNearbyShips() {
-        refreshFromApi()
+    fun refreshNearbyShips(force: Boolean = false) {
+        refreshFromApi(force)
     }
 
-    private fun refreshFromApi() {
+    private fun refreshFromApi(force: Boolean) {
         viewModelScope.launch {
+            // Cheap throttle check first — avoid slow GPS work if cache is still fresh.
+            // Forced refreshes (fab tap, snackbar retry) bypass the throttle entirely.
+            if (!force && !shipRepository.shouldRefreshNearbyShips()) {
+                Log.d("NearbyViewModel", "Nearby-ships refresh skipped — within throttle window")
+                return@launch
+            }
+
+            _isRefreshing.value = true
             try {
-                _isLoading.value = true
                 _errorMessage.value = null
 
                 // Get app settings to check radius
                 val settings = appSettingsDao.getAppSettings()
                 val radiusKm = settings?.alertDistanceKm ?: 10.0
 
+                Log.d("NearbyViewModel", "Resolving current location (GPS or selected ship)")
+
                 // Get current location with fresh API fetch for ship-based location
                 val currentLocation = locationRepository.getCurrentLocation(lowPower = false)
                 if (currentLocation == null) {
                     _errorMessage.value = "Sijaintia ei voitu määrittää"
-                    _isLoading.value = false
                     return@launch
                 }
 
@@ -182,22 +188,16 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
 
                 Log.d(
                     "NearbyViewModel",
-                    "Refreshing from API - Reference location: ${referenceLocation.first}, ${referenceLocation.second}"
+                    "Requesting nearby-ships refresh — location: ${referenceLocation.first}, ${referenceLocation.second}, radius: ${radiusKm}km"
                 )
 
-                Log.d("NearbyViewModel", "Using radius for API refresh: ${radiusKm}km")
-
-                // Fetch fresh ships within radius from API
-                val result = shipRepository.refreshShipLocationsByArea(
-                    referenceLocation.first, referenceLocation.second, radiusKm
+                val result = shipRepository.refreshNearbyShips(
+                    referenceLocation.first, referenceLocation.second, radiusKm, force = force
                 )
 
-                if (result.isSuccess) {
-                    Log.d("NearbyViewModel", "Successfully refreshed ship data from API")
-                    // The LiveData observer will automatically update the UI when database changes
-                } else {
+                if (result.isFailure) {
                     val error = result.exceptionOrNull()
-                    Log.e("NearbyViewModel", "Failed to refresh nearby ships from API", error)
+                    Log.e("NearbyViewModel", "Nearby-ships refresh failed", error)
                     _errorMessage.value = "Virhe päivittäessä lähistön laivoja: ${error?.message}"
                 }
 
@@ -205,7 +205,7 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
                 Log.e("NearbyViewModel", "Exception in refreshFromApi", e)
                 _errorMessage.value = "Odottamaton virhe päivittäessä: ${e.message}"
             } finally {
-                _isLoading.value = false
+                _isRefreshing.value = false
             }
         }
     }

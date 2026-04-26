@@ -36,18 +36,18 @@ class AlertCheckReceiver : BroadcastReceiver() {
             try {
                 val app = context.applicationContext as LaivahalytinApplication
                 
-                // Check if background sync is enabled before proceeding
+                // Check if notifications are enabled before proceeding
                 val appSettings = app.database.appSettingsDao().getAppSettings()
-                if (appSettings?.backgroundSyncEnabled != true) {
-                    Log.d(TAG, "Background sync disabled in settings, stopping alarm cycle")
+                if (appSettings?.notificationsEnabled != true) {
+                    Log.d(TAG, "Notifications disabled in settings, stopping alarm cycle")
                     return@launch
                 }
-                
+
                 // Handle the specific polling action
                 when (action) {
                     ACTION_CHECK_PORT_CALLS -> {
                         Log.d(TAG, "Processing port calls polling")
-                        val result = app.alertService.checkPortCalls()
+                        val result = app.portRepository.refreshPortCalls(force = true)
                         if (result.isSuccess) {
                             Log.d(TAG, "Port calls polling completed successfully")
                         } else {
@@ -65,21 +65,12 @@ class AlertCheckReceiver : BroadcastReceiver() {
                         } else {
                             Log.w(TAG, "Nearby ships polling failed: ${result.exceptionOrNull()?.message}")
                         }
-                        // Reschedule nearby ships polling with current interval
+                        // Reschedule nearby ships polling
                         val scheduler = AlarmManagerScheduler(context)
-                        val interval = appSettings?.syncIntervalMinutes ?: 15
-                        scheduler.scheduleNearbyShipsPolling(interval)
+                        scheduler.scheduleNearbyShipsPolling()
                     }
                     else -> {
-                        // Legacy: if no action specified, run the old combined check
-                        Log.d(TAG, "No specific action, running legacy combined check")
-                        val result = app.alertService.checkAllPortAlerts()
-                        if (result.isSuccess) {
-                            Log.d(TAG, "Legacy combined check completed successfully")
-                        } else {
-                            Log.w(TAG, "Legacy combined check failed: ${result.exceptionOrNull()?.message}")
-                        }
-                        // Schedule both separate checks
+                        Log.d(TAG, "No specific action, rescheduling separate checks")
                         val scheduler = AlarmManagerScheduler(context)
                         scheduler.scheduleNextAlertCheck()
                     }
@@ -87,20 +78,17 @@ class AlertCheckReceiver : BroadcastReceiver() {
                 
             } catch (e: Exception) {
                 Log.e(TAG, "Error during alarm-triggered action", e)
-                
+
                 // Still schedule next checks even if this one failed
                 try {
-                    val app = context.applicationContext as LaivahalytinApplication
                     val scheduler = AlarmManagerScheduler(context)
-                    
+
                     when (intent.action) {
                         ACTION_CHECK_PORT_CALLS -> {
                             scheduler.schedulePortCallsPolling()
                         }
                         ACTION_CHECK_NEARBY_SHIPS -> {
-                            val appSettings = app.database.appSettingsDao().getAppSettings()
-                            val interval = appSettings?.syncIntervalMinutes ?: 15
-                            scheduler.scheduleNearbyShipsPolling(interval)
+                            scheduler.scheduleNearbyShipsPolling()
                         }
                         else -> {
                             scheduler.scheduleNextAlertCheck()

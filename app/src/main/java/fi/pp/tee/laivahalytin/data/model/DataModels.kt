@@ -39,8 +39,6 @@ data class PortSettings(
 data class AppSettings(
     @PrimaryKey val id: Int = 1, // Single row table
     val notificationsEnabled: Boolean = true,
-    val backgroundSyncEnabled: Boolean = true,
-    val syncIntervalMinutes: Int = 15,
     val alertDistanceKm: Double = 10.0,
     val useShipAsLocation: Boolean = false,
     val selectedShipMmsi: Long? = null

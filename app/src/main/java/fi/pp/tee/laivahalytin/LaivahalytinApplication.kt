@@ -8,6 +8,8 @@ import androidx.room.Room
 import fi.pp.tee.laivahalytin.data.database.AppDatabase
 import fi.pp.tee.laivahalytin.data.model.AppSettings
 import fi.pp.tee.laivahalytin.data.repository.PortRepository
+import fi.pp.tee.laivahalytin.data.repository.ShipRepository
+import fi.pp.tee.laivahalytin.data.storage.FetchTimestamps
 import fi.pp.tee.laivahalytin.network.DigitrafficApiService
 import fi.pp.tee.laivahalytin.service.AlarmManagerScheduler
 import fi.pp.tee.laivahalytin.service.AlertService
@@ -69,21 +71,37 @@ class LaivahalytinApplication : Application() {
 
     // Repositories
     val portRepository by lazy {
-        PortRepository(database.portDao(), apiService)
+        PortRepository(
+            portDao = database.portDao(),
+            apiService = apiService,
+            portCallDao = database.portCallDao(),
+            portSettingsDao = database.portSettingsDao(),
+            fetchTimestamps = FetchTimestamps.of(this)
+        )
+    }
+
+    val shipRepository: ShipRepository by lazy {
+        ShipRepository(
+            database.nearbyShipDao(),
+            apiService,
+            database.portCallDao(),
+            database.appSettingsDao(),
+            FetchTimestamps.of(this)
+        )
     }
 
     // Alert Service
     val alertService by lazy {
         AlertService(
             context = this,
-            apiService = apiService,
-            portSettingsDao = database.portSettingsDao(),
             portCallDao = database.portCallDao(),
             alertHistoryDao = database.alertHistoryDao(),
             appSettingsDao = database.appSettingsDao(),
             nearbyShipDao = database.nearbyShipDao(),
             portDao = database.portDao(),
-            blockedShipDao = database.blockedShipDao()
+            blockedShipDao = database.blockedShipDao(),
+            shipRepository = shipRepository,
+            portRepository = portRepository
         )
     }
 
@@ -116,21 +134,28 @@ class LaivahalytinApplication : Application() {
 
     /**
      * Schedule alerts using AlarmManager - the most reliable method for time-critical tasks
-     * Only schedules if background sync is enabled
+     * Only schedules if notifications are enabled
      */
     private fun scheduleAlarmManagerAlerts() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val appSettings = database.appSettingsDao().getAppSettings()
-                if (appSettings?.backgroundSyncEnabled == true) {
-                    Log.d("LaivahalytinApp", "Background sync enabled, scheduling AlarmManager-based alerts")
+                if (appSettings?.notificationsEnabled == true) {
+                    Log.d(
+                        "LaivahalytinApp",
+                        "Notifications enabled, scheduling AlarmManager-based alerts"
+                    )
                     val scheduler = AlarmManagerScheduler(this@LaivahalytinApplication)
                     scheduler.scheduleNextAlertCheck()
                 } else {
-                    Log.d("LaivahalytinApp", "Background sync disabled, not scheduling alarms")
+                    Log.d("LaivahalytinApp", "Notifications disabled, not scheduling alarms")
                 }
             } catch (e: Exception) {
-                Log.e("LaivahalytinApp", "Error checking background sync setting for alarm scheduling", e)
+                Log.e(
+                    "LaivahalytinApp",
+                    "Error checking notifications setting for alarm scheduling",
+                    e
+                )
             }
         }
     }
@@ -191,18 +216,18 @@ class LaivahalytinApplication : Application() {
     }
 
     /**
-     * Restart alarm manager alerts (useful when background sync is re-enabled)
+     * Restart alarm manager alerts (useful when notifications are re-enabled)
      */
     fun restartAlarmManagerAlerts() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val appSettings = database.appSettingsDao().getAppSettings()
-                if (appSettings?.backgroundSyncEnabled == true) {
+                if (appSettings?.notificationsEnabled == true) {
                     Log.d("LaivahalytinApp", "Restarting AlarmManager-based alerts")
                     val scheduler = AlarmManagerScheduler(this@LaivahalytinApplication)
                     scheduler.scheduleNextAlertCheck()
                 } else {
-                    Log.d("LaivahalytinApp", "Background sync still disabled, not restarting alarms")
+                    Log.d("LaivahalytinApp", "Notifications still disabled, not restarting alarms")
                 }
             } catch (e: Exception) {
                 Log.e("LaivahalytinApp", "Error restarting alarm manager alerts", e)

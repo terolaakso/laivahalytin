@@ -13,20 +13,20 @@ import fi.pp.tee.laivahalytin.service.AlarmManagerScheduler
 import kotlinx.coroutines.launch
 
 class AppSettingsViewModel(application: Application) : AndroidViewModel(application) {
-    
+
     private val app = application as LaivahalytinApplication
     private val appSettingsDao = app.database.appSettingsDao()
     private val nearbyShipDao = app.database.nearbyShipDao()
-    
+
     private val _currentSettings = MutableLiveData<AppSettings?>()
     val currentSettings: LiveData<AppSettings?> = _currentSettings
-    
+
     private val _isLoading = MutableLiveData<Boolean>()
     val isLoading: LiveData<Boolean> = _isLoading
-    
+
     private val _selectedShip = MutableLiveData<NearbyShip?>()
     val selectedShip: LiveData<NearbyShip?> = _selectedShip
-    
+
     private val appSettingsLive = appSettingsDao.getAppSettingsLive()
 
     private val appSettingsObserver = Observer<AppSettings?> { settings ->
@@ -47,7 +47,7 @@ class AppSettingsViewModel(application: Application) : AndroidViewModel(applicat
         loadAppSettings()
         appSettingsLive.observeForever(appSettingsObserver)
     }
-    
+
     private fun loadAppSettings() {
         viewModelScope.launch {
             _isLoading.value = true
@@ -59,7 +59,7 @@ class AppSettingsViewModel(application: Application) : AndroidViewModel(applicat
                     appSettingsDao.insertAppSettings(settings)
                 }
                 _currentSettings.value = settings!!
-                
+
                 // Load selected ship details if one is selected
                 settings?.selectedShipMmsi?.let { mmsi ->
                     loadSelectedShip(mmsi)
@@ -72,7 +72,7 @@ class AppSettingsViewModel(application: Application) : AndroidViewModel(applicat
             }
         }
     }
-    
+
     private fun loadSelectedShip(mmsi: Long) {
         viewModelScope.launch {
             try {
@@ -83,53 +83,22 @@ class AppSettingsViewModel(application: Application) : AndroidViewModel(applicat
             }
         }
     }
-    
+
     fun updateNotificationsEnabled(enabled: Boolean) {
         _currentSettings.value?.let { current ->
             val updated = current.copy(notificationsEnabled = enabled)
-            // Update UI state immediately
             _currentSettings.value = updated
-            // Save to database asynchronously
             saveSettingsToDatabase(updated)
-        }
-    }
-    
-    fun updateBackgroundSyncEnabled(enabled: Boolean) {
-        _currentSettings.value?.let { current ->
-            var updated = current.copy(backgroundSyncEnabled = enabled)
-            
-            // If background sync is being disabled, also disable notifications
-            if (!enabled && updated.notificationsEnabled) {
-                updated = updated.copy(notificationsEnabled = false)
-            }
-            
-            // Update UI state immediately
-            _currentSettings.value = updated
-            // Save to database asynchronously
-            saveSettingsToDatabase(updated)
-            
-            // Handle alarm manager based on background sync setting
+
             val scheduler = AlarmManagerScheduler(getApplication())
             if (enabled) {
-                // Start alarm manager when background sync is enabled
                 scheduler.scheduleNextAlertCheck()
             } else {
-                // Stop alarm manager when background sync is disabled
                 scheduler.cancelAlertChecks()
             }
         }
     }
-    
-    fun updateSyncInterval(minutes: Int) {
-        _currentSettings.value?.let { current ->
-            val updated = current.copy(syncIntervalMinutes = minutes)
-            // Update UI state immediately
-            _currentSettings.value = updated
-            // Save to database asynchronously
-            saveSettingsToDatabase(updated)
-        }
-    }
-    
+
     fun updateAlertDistance(distanceKm: Double) {
         _currentSettings.value?.let { current ->
             val updated = current.copy(alertDistanceKm = distanceKm)
@@ -139,7 +108,7 @@ class AppSettingsViewModel(application: Application) : AndroidViewModel(applicat
             saveSettingsToDatabase(updated)
         }
     }
-    
+
     fun setUseShipAsLocation(useShip: Boolean) {
         _currentSettings.value?.let { current ->
             // If disabling ship location, clear selected ship
@@ -149,14 +118,14 @@ class AppSettingsViewModel(application: Application) : AndroidViewModel(applicat
             _currentSettings.value = updated
             // Save to database asynchronously
             saveSettingsToDatabase(updated)
-            
+
             // Clear selected ship if disabling
             if (!useShip) {
                 _selectedShip.value = null
             }
         }
     }
-    
+
     fun setSelectedShipMmsi(mmsi: Long?) {
         _currentSettings.value?.let { current ->
             val updated = current.copy(selectedShipMmsi = mmsi)
@@ -164,7 +133,7 @@ class AppSettingsViewModel(application: Application) : AndroidViewModel(applicat
             _currentSettings.value = updated
             // Save to database asynchronously
             saveSettingsToDatabase(updated)
-            
+
             // Load ship details
             if (mmsi != null) {
                 loadSelectedShip(mmsi)
@@ -173,12 +142,12 @@ class AppSettingsViewModel(application: Application) : AndroidViewModel(applicat
             }
         }
     }
-    
+
     fun clearSelectedShip() {
         setSelectedShipMmsi(null)
         setUseShipAsLocation(false)
     }
-    
+
     private fun saveSettingsToDatabase(settings: AppSettings) {
         viewModelScope.launch {
             try {

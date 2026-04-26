@@ -10,7 +10,6 @@ import androidx.lifecycle.viewModelScope
 import fi.pp.tee.laivahalytin.LaivahalytinApplication
 import fi.pp.tee.laivahalytin.data.model.Port
 import fi.pp.tee.laivahalytin.data.repository.LocationRepository
-import fi.pp.tee.laivahalytin.data.repository.ShipRepository
 import fi.pp.tee.laivahalytin.util.GeoUtils
 import kotlinx.coroutines.launch
 
@@ -27,7 +26,7 @@ class PortSelectionViewModel(application: Application) : AndroidViewModel(applic
     private val database = app.database
     private val nearbyShipDao = database.nearbyShipDao()
     private val appSettingsDao = database.appSettingsDao()
-    private val shipRepository = ShipRepository(nearbyShipDao, app.apiService, database.portCallDao(), appSettingsDao)
+    private val shipRepository = app.shipRepository
     private val locationRepository = LocationRepository(application, appSettingsDao, nearbyShipDao, shipRepository)
 
     private val _sortMode = MutableLiveData(PortSortMode.ALPHABETICAL)

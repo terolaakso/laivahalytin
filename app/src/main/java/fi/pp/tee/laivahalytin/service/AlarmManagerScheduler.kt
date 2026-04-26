@@ -22,7 +22,8 @@ class AlarmManagerScheduler(private val context: Context) {
         private const val TAG = "AlarmManagerScheduler"
         private const val REQUEST_CODE_PORT_CALLS = 1001
         private const val REQUEST_CODE_NEARBY_SHIPS = 1002
-        private const val PORT_CALLS_INTERVAL_MINUTES = 30  // Fixed interval
+        private const val PORT_CALLS_INTERVAL_MINUTES = 30
+        private const val NEARBY_SHIPS_INTERVAL_MINUTES = 5
     }
 
     private val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -71,10 +72,9 @@ class AlarmManagerScheduler(private val context: Context) {
     }
 
     /**
-     * Schedule nearby ships polling using AlarmManager with configurable interval
-     * Interval is taken from app settings (syncIntervalMinutes)
+     * Schedule nearby ships polling using AlarmManager with fixed 5-minute interval
      */
-    fun scheduleNearbyShipsPolling(intervalMinutes: Int) {
+    fun scheduleNearbyShipsPolling() {
         val intent = Intent(context, AlertCheckReceiver::class.java).apply {
             action = AlertCheckReceiver.ACTION_CHECK_NEARBY_SHIPS
         }
@@ -86,7 +86,7 @@ class AlarmManagerScheduler(private val context: Context) {
         )
 
         val nextCheckTime = Calendar.getInstance().apply {
-            add(Calendar.MINUTE, intervalMinutes)
+            add(Calendar.MINUTE, NEARBY_SHIPS_INTERVAL_MINUTES)
         }.timeInMillis
 
         try {
@@ -100,7 +100,7 @@ class AlarmManagerScheduler(private val context: Context) {
                 TAG,
                 "Scheduled nearby ships polling for ${
                     java.text.SimpleDateFormat("HH:mm:ss").format(nextCheckTime)
-                } ($intervalMinutes min interval)"
+                } ($NEARBY_SHIPS_INTERVAL_MINUTES min interval)"
             )
         } catch (e: SecurityException) {
             Log.w(TAG, "Cannot schedule exact alarm, falling back to inexact: ${e.message}")
@@ -119,20 +119,7 @@ class AlarmManagerScheduler(private val context: Context) {
      */
     fun scheduleNextAlertCheck() {
         schedulePortCallsPolling()
-        // Get interval from app settings
-        val appSettings = try {
-            val app = context.applicationContext as? android.app.Application
-            if (app is fi.pp.tee.laivahalytin.LaivahalytinApplication) {
-                app.database.appSettingsDao().getAppSettingsSyncBlocking()
-            } else {
-                null
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "Could not get app settings: ${e.message}")
-            null
-        }
-        val intervalMinutes = appSettings?.syncIntervalMinutes ?: 15
-        scheduleNearbyShipsPolling(intervalMinutes)
+        scheduleNearbyShipsPolling()
     }
 
     /**

@@ -61,29 +61,26 @@ class NearbyFragment : Fragment() {
 
     private fun setupFab() {
         binding.fabRefresh.setOnClickListener {
-            viewModel.refreshNearbyShips()
+            viewModel.refreshNearbyShips(force = true)
         }
     }
 
     private fun observeViewModel() {
         viewModel.nearbyShips.observe(viewLifecycleOwner) { ships ->
             nearbyShipsAdapter.submitList(ships)
-            updateEmptyState(ships.isEmpty())
+            updateEmptyState()
         }
 
-        viewModel.isLoading.observe(viewLifecycleOwner) { isLoading ->
-            binding.progressBar.visibility = if (isLoading && nearbyShipsAdapter.itemCount == 0) {
-                View.VISIBLE
-            } else {
-                View.GONE
-            }
+        viewModel.isRefreshing.observe(viewLifecycleOwner) {
+            updateOverlayVisibility()
+            updateEmptyState()
         }
 
         viewModel.errorMessage.observe(viewLifecycleOwner) { errorMessage ->
             errorMessage?.let {
                 Snackbar.make(binding.root, it, Snackbar.LENGTH_LONG)
                     .setAction("Yritä uudelleen") {
-                        viewModel.refreshNearbyShips()
+                        viewModel.refreshNearbyShips(force = true)
                     }
                     .show()
                 viewModel.clearError()
@@ -96,8 +93,15 @@ class NearbyFragment : Fragment() {
         }
     }
 
-    private fun updateEmptyState(isEmpty: Boolean) {
-        if (isEmpty && viewModel.isLoading.value != true) {
+    private fun updateOverlayVisibility() {
+        val busy = viewModel.isRefreshing.value == true
+        binding.progressIndicatorOverlay.visibility = if (busy) View.VISIBLE else View.GONE
+    }
+
+    private fun updateEmptyState() {
+        val isEmpty = viewModel.nearbyShips.value.isNullOrEmpty()
+        val busy = viewModel.isRefreshing.value == true
+        if (isEmpty && !busy) {
             binding.textViewNoNearbyShips.visibility = View.VISIBLE
             binding.recyclerViewNearbyShips.visibility = View.GONE
         } else {
@@ -188,6 +192,11 @@ class NearbyFragment : Fragment() {
             }
             else -> ship.currentPortName ?: ""
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        viewModel.refreshNearbyShips()
     }
 
     override fun onDestroyView() {

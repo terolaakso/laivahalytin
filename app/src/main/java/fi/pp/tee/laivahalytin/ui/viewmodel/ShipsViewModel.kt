@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MediatorLiveData
+import androidx.lifecycle.asLiveData
 import androidx.lifecycle.viewModelScope
 import fi.pp.tee.laivahalytin.LaivahalytinApplication
 import fi.pp.tee.laivahalytin.data.model.AlertDisplayItem
@@ -21,9 +22,12 @@ class ShipsViewModel(application: Application) : AndroidViewModel(application) {
     private val portDao = database.portDao()
     private val portSettingsDao = database.portSettingsDao()
     private val blockedShipDao = database.blockedShipDao()
+    private val portRepository = app.portRepository
 
     private val _shipsDisplayItems = MediatorLiveData<List<AlertDisplayItem>>()
     val shipsDisplayItems: LiveData<List<AlertDisplayItem>> = _shipsDisplayItems
+
+    val isFetching: LiveData<Boolean> = portRepository.isFetchingPortCalls.asLiveData()
 
     // LiveData sources
     private val allPortCalls = portCallDao.getAllPortCalls()
@@ -180,6 +184,16 @@ class ShipsViewModel(application: Application) : AndroidViewModel(application) {
         } catch (e: Exception) {
             Log.e("ShipsViewModel", "Error calculating alert time for ${portCall.id}", e)
             null
+        }
+    }
+
+    fun refresh() {
+        viewModelScope.launch {
+            Log.d("ShipsViewModel", "Requesting port-calls refresh")
+            val result = portRepository.refreshPortCalls(force = false)
+            if (result.isFailure) {
+                Log.e("ShipsViewModel", "Port-calls refresh failed", result.exceptionOrNull())
+            }
         }
     }
 

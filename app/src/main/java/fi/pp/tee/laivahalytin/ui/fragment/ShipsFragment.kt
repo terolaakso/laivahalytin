@@ -40,6 +40,7 @@ class ShipsFragment : Fragment() {
         super.onResume()
         shouldScrollToNext = true
         scrollToNextAlert()
+        viewModel.refresh()
     }
 
     private fun scrollToNextAlert() {
@@ -78,6 +79,10 @@ class ShipsFragment : Fragment() {
                 shipsAdapter.submitList(ships)
                 scrollToNextAlert()
             }
+        }
+
+        viewModel.isFetching.observe(viewLifecycleOwner) { fetching ->
+            binding.progressIndicatorOverlay.visibility = if (fetching) View.VISIBLE else View.GONE
         }
     }
 

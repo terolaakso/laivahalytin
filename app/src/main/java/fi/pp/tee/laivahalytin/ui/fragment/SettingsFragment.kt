@@ -18,9 +18,9 @@ import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
-import fi.pp.tee.laivahalytin.R
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import fi.pp.tee.laivahalytin.LaivahalytinApplication
+import fi.pp.tee.laivahalytin.R
 import fi.pp.tee.laivahalytin.data.model.AppSettings
 import fi.pp.tee.laivahalytin.databinding.FragmentSettingsBinding
 import fi.pp.tee.laivahalytin.service.AlarmManagerScheduler
@@ -67,7 +67,7 @@ class SettingsFragment : Fragment() {
                 updateUI(settings)
             }
         }
-        
+
         viewModel.selectedShip.observe(viewLifecycleOwner) { ship ->
             updateSelectedShipDisplay(ship)
         }
@@ -76,32 +76,17 @@ class SettingsFragment : Fragment() {
     private fun updateUI(settings: AppSettings) {
         isUpdatingUI = true
 
-        // Update switches
         binding.switchNotifications.isChecked = settings.notificationsEnabled
-        binding.switchBackgroundSync.isChecked = settings.backgroundSyncEnabled
         binding.switchUseShipAsLocation.isChecked = settings.useShipAsLocation
 
-        // Disable notifications switch if background sync is off
-        binding.switchNotifications.isEnabled = settings.backgroundSyncEnabled
-        if (!settings.backgroundSyncEnabled) {
-            binding.switchNotifications.alpha = 0.5f
-        } else {
-            binding.switchNotifications.alpha = 1.0f
-        }
-
-        // Update sync interval slider
-        binding.sliderSyncInterval.value = settings.syncIntervalMinutes.toFloat()
-        binding.textViewSyncInterval.text = "${settings.syncIntervalMinutes} minuuttia"
-
-        // Update distance field
         binding.editTextAlertDistance.setText(settings.alertDistanceKm.toString())
-        
+
         // Update location mode status
         updateLocationModeStatus(settings.useShipAsLocation)
 
         isUpdatingUI = false
     }
-    
+
     private fun updateLocationModeStatus(useShipAsLocation: Boolean) {
         val statusText = if (useShipAsLocation) {
             getString(R.string.ship_location_mode_active)
@@ -110,13 +95,13 @@ class SettingsFragment : Fragment() {
         }
         binding.textLocationModeStatus.text = statusText
     }
-    
+
     private fun updateSelectedShipDisplay(ship: fi.pp.tee.laivahalytin.data.model.NearbyShip?) {
         if (ship != null) {
             binding.labelSelectedShip.visibility = View.VISIBLE
             binding.layoutSelectedShipInfo.visibility = View.VISIBLE
             binding.textNoShipSelected.visibility = View.GONE
-            
+
             binding.textSelectedShipName.text = ship.name
             binding.textSelectedShipMmsi.text = "MMSI: ${ship.mmsi}"
         } else {
@@ -127,31 +112,9 @@ class SettingsFragment : Fragment() {
     }
 
     private fun setupSettingsControls() {
-        // Sync interval slider
-        binding.sliderSyncInterval.addOnChangeListener { _, value, fromUser ->
-            if (fromUser && !isUpdatingUI) {
-                val minutes = value.toInt()
-                binding.textViewSyncInterval.text = "$minutes minuuttia"
-                viewModel.updateSyncInterval(minutes)
-                
-                // Reschedule nearby ships polling with new interval
-                val scheduler = AlarmManagerScheduler(requireContext())
-                scheduler.scheduleNearbyShipsPolling(minutes)
-            }
-        }
-
-        // Notifications switch
         binding.switchNotifications.setOnCheckedChangeListener { _, isChecked ->
             if (!isUpdatingUI) {
                 viewModel.updateNotificationsEnabled(isChecked)
-            }
-        }
-
-        // Background sync switch
-        binding.switchBackgroundSync.setOnCheckedChangeListener { _, isChecked ->
-            if (!isUpdatingUI) {
-                // Let the ViewModel handle all the logic - it will update notifications automatically
-                viewModel.updateBackgroundSyncEnabled(isChecked)
             }
         }
 
