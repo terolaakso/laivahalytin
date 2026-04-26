@@ -12,7 +12,6 @@ import fi.pp.tee.laivahalytin.data.model.AlertHistory
 import fi.pp.tee.laivahalytin.data.model.NearbyShip
 import fi.pp.tee.laivahalytin.data.model.PortCall
 import fi.pp.tee.laivahalytin.data.repository.LocationRepository
-import fi.pp.tee.laivahalytin.data.repository.PortRepository
 import fi.pp.tee.laivahalytin.data.repository.ShipRepository
 import fi.pp.tee.laivahalytin.util.GeoUtils
 import fi.pp.tee.laivahalytin.util.PortCallUtils
@@ -29,8 +28,7 @@ class AlertService(
     private val nearbyShipDao: NearbyShipDao,
     portDao: PortDao,
     private val blockedShipDao: BlockedShipDao,
-    private val shipRepository: ShipRepository,
-    private val portRepository: PortRepository
+    private val shipRepository: ShipRepository
 ) {
 
     private val notificationService = NotificationService(context, portDao, appSettingsDao)
@@ -40,38 +38,6 @@ class AlertService(
     companion object {
         private const val TAG = "AlertService"
     }
-
-    /**
-     * Check alerts for all ports that have monitoring enabled (combined for backwards compatibility)
-     */
-    suspend fun checkAllPortAlerts(): Result<Unit> = withContext(Dispatchers.IO) {
-        return@withContext try {
-            Log.d(TAG, "Starting combined alert check (port calls + location-based)")
-
-            val portCallsResult = checkPortCalls()
-            val locationResult = checkLocationBasedAlerts()
-
-            Log.d(TAG, "Completed combined alert check")
-
-            if (portCallsResult.isFailure) {
-                return@withContext portCallsResult
-            }
-            if (locationResult.isFailure) {
-                return@withContext locationResult
-            }
-
-            Result.success(Unit)
-        } catch (e: Exception) {
-            Log.e(TAG, "Error in checkAllPortAlerts: ${e.message}", e)
-            Result.failure(e)
-        }
-    }
-
-    /**
-     * Alarm-driven port-calls refresh — bypasses the repository throttle.
-     */
-    suspend fun checkPortCalls(): Result<Unit> =
-        portRepository.refreshPortCalls(force = true)
 
     /**
      * Check location-based alerts for ships within configured radius (configurable interval)
@@ -379,9 +345,4 @@ class AlertService(
         }
     }
 
-    /**
-     * Check alerts for a specific port by port code (alarm-driven, bypasses throttle).
-     */
-    suspend fun checkPortAlertsByCode(portCode: String): Result<Unit> =
-        portRepository.refreshPortCalls(force = true, portId = portCode)
 }

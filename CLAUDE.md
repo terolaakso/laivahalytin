@@ -57,14 +57,14 @@ App uses `AlarmManager` (not WorkManager) for exact alert timing. Flow:
 
 ### Database Changes
 
-Database uses `fallbackToDestructiveMigration()` (current version: v2). When modifying entities:
+Database uses `fallbackToDestructiveMigration()`. When modifying entities:
 1. Change entity in [DataModels.kt](app/src/main/java/fi/pp/tee/laivahalytin/data/model/DataModels.kt)
 2. Increment version in [AppDatabase.kt](app/src/main/java/fi/pp/tee/laivahalytin/data/database/AppDatabase.kt)
 3. Add proper Migration or accept data loss (current mode)
 
-### Alert Timing Logic
+### Alerts
 
-Alerts trigger at `estimatedTime - offset`. Example: departure alert 30min before ETD fires at `ETD - 30min`. See `AlertService.processArrivalAlerts()` and `processDepartureAlerts()`.
+Notifications fire only from GPS-proximity checks ([AlertService.checkLocationBasedAlerts](app/src/main/java/fi/pp/tee/laivahalytin/service/AlertService.kt)). The per-port `arrivalTimeOffset*` / `departureTimeOffset*` fields on `PortSettings` are display-only offsets applied by [ShipsViewModel.calculateAlertTime](app/src/main/java/fi/pp/tee/laivahalytin/ui/viewmodel/ShipsViewModel.kt) when sorting/labelling rows in the Ships tab — they do not trigger any notification.
 
 ### API Time Windows
 

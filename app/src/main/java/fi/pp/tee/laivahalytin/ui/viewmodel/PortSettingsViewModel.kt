@@ -42,9 +42,7 @@ class PortSettingsViewModel(application: Application) : AndroidViewModel(applica
                 _isLoading.value = true
                 val settings = portSettingsDao.getPortSettings(portId)
                 _currentSettings.value = settings ?: PortSettings(portId = portId)
-                // Port is monitored only if settings exist in DB with alerts enabled
-                _isMonitoring.value = settings != null &&
-                        (settings.arrivalAlertEnabled || settings.departureAlertEnabled)
+                _isMonitoring.value = settings != null
                 _isLoading.value = false
             } catch (e: Exception) {
                 Log.e("PortSettingsViewModel", "Error loading settings", e)
@@ -56,25 +54,13 @@ class PortSettingsViewModel(application: Application) : AndroidViewModel(applica
     fun toggleMonitoring(enabled: Boolean) {
         viewModelScope.launch {
             if (enabled) {
-                // Enable monitoring: set Port.isSelected, create/update PortSettings with alerts enabled
                 portRepository.updatePortSelection(currentPortId, true)
-                val current = _currentSettings.value
-                if (current != null) {
-                    val updated = current.copy(
-                        arrivalAlertEnabled = true,
-                        departureAlertEnabled = true
-                    )
-                    _currentSettings.value = updated
-                    portSettingsDao.insertPortSettings(updated)
-                } else {
-                    val newSettings = PortSettings(portId = currentPortId)
-                    _currentSettings.value = newSettings
-                    portSettingsDao.insertPortSettings(newSettings)
-                }
+                val current = _currentSettings.value ?: PortSettings(portId = currentPortId)
+                _currentSettings.value = current
+                portSettingsDao.insertPortSettings(current)
                 _isMonitoring.value = true
-                app.checkPortAlertsImmediately(currentPortId)
+                app.refreshPortCallsForPort(currentPortId)
             } else {
-                // Disable monitoring: unset Port.isSelected, delete all port data
                 portRepository.updatePortSelection(currentPortId, false)
                 _currentSettings.value?.let { portSettingsDao.deletePortSettings(it) }
                 portCallDao.deletePortCallsForPort(currentPortId)

@@ -33,6 +33,9 @@ interface PortDao {
     @Query("SELECT * FROM ports WHERE isSelected = 1 ORDER BY name")
     fun getSelectedPorts(): LiveData<List<Port>>
 
+    @Query("SELECT * FROM ports WHERE isSelected = 1 ORDER BY name")
+    suspend fun getSelectedPortsList(): List<Port>
+
     @Query("SELECT * FROM ports WHERE portId = :portId")
     suspend fun getPort(portId: String): Port?
 
@@ -59,9 +62,6 @@ interface PortSettingsDao {
 
     @Query("SELECT * FROM port_settings")
     fun getAllPortSettingsLive(): LiveData<List<PortSettings>>
-
-    @Query("SELECT COUNT(*) > 0 FROM port_settings WHERE portId = :portId AND (arrivalAlertEnabled = 1 OR departureAlertEnabled = 1)")
-    suspend fun hasEnabledAlerts(portId: String): Boolean
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertPortSettings(settings: PortSettings)

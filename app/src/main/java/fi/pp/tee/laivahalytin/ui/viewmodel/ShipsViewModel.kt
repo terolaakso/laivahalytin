@@ -140,10 +140,6 @@ class ShipsViewModel(application: Application) : AndroidViewModel(application) {
 
             val offsetMillis = when (portCall.eventType) {
                 "arrival" -> {
-                    if (!settings.arrivalAlertEnabled) {
-                        Log.d("ShipsViewModel", "Arrival alerts disabled for ${portCall.portId}")
-                        return null
-                    }
                     val hours = settings.arrivalTimeOffsetHours
                     val minutes = settings.arrivalTimeOffsetMinutes
                     val offset = (hours * 60 + minutes) * 60 * 1000L
@@ -155,10 +151,6 @@ class ShipsViewModel(application: Application) : AndroidViewModel(application) {
                 }
 
                 "departure" -> {
-                    if (!settings.departureAlertEnabled) {
-                        Log.d("ShipsViewModel", "Departure alerts disabled for ${portCall.portId}")
-                        return null
-                    }
                     val hours = settings.departureTimeOffsetHours
                     val minutes = settings.departureTimeOffsetMinutes
                     val offset = (hours * 60 + minutes) * 60 * 1000L

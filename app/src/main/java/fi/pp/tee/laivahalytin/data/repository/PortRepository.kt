@@ -4,10 +4,8 @@ import android.util.Log
 import androidx.lifecycle.LiveData
 import fi.pp.tee.laivahalytin.data.database.PortCallDao
 import fi.pp.tee.laivahalytin.data.database.PortDao
-import fi.pp.tee.laivahalytin.data.database.PortSettingsDao
 import fi.pp.tee.laivahalytin.data.model.Port
 import fi.pp.tee.laivahalytin.data.model.PortCall
-import fi.pp.tee.laivahalytin.data.model.PortSettings
 import fi.pp.tee.laivahalytin.data.storage.FetchTimestamps
 import fi.pp.tee.laivahalytin.network.DigitrafficApiService
 import fi.pp.tee.laivahalytin.network.model.ApiPortCall
@@ -29,7 +27,6 @@ class PortRepository(
     private val portDao: PortDao,
     private val apiService: DigitrafficApiService,
     private val portCallDao: PortCallDao,
-    private val portSettingsDao: PortSettingsDao,
     private val fetchTimestamps: FetchTimestamps
 ) {
 
@@ -95,41 +92,25 @@ class PortRepository(
     }
 
     /**
-     * Throttled port-call refresh. Respects a 30-minute gap between fetches unless [force]=true
-     * (alarms pass force=true; user-triggered refreshes pass force=false).
-     * When restricted to a single portId, only that port's settings are fetched.
+     * Throttled refresh of port calls for all selected ports. Respects a 30-minute gap between
+     * fetches unless [force]=true (alarms pass force=true; user-triggered refreshes pass false).
      */
-    suspend fun refreshPortCalls(
-        force: Boolean = false,
-        portId: String? = null
-    ): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun refreshPortCalls(force: Boolean = false): Result<Unit> = withContext(Dispatchers.IO) {
         refreshMutex.withLock {
             val now = System.currentTimeMillis()
             if (!shouldFetch(fetchTimestamps, force, now)) {
                 val ageMs = now - fetchTimestamps.lastFetchMs(FetchTimestamps.KEY_PORT_CALLS)
                 Log.d(
                     TAG,
-                    "Skipping port-calls fetch — throttled (last fetch ${ageMs / 1000}s ago, force=$force, portId=$portId)"
+                    "Skipping port-calls fetch — throttled (last fetch ${ageMs / 1000}s ago, force=$force)"
                 )
                 return@withLock Result.success(Unit)
             }
             _isFetchingPortCalls.value = true
             try {
-                val enabled = if (portId != null) {
-                    val settings = portSettingsDao.getPortSettings(portId)
-                    if (settings != null &&
-                        (settings.arrivalAlertEnabled || settings.departureAlertEnabled)
-                    ) listOf(settings) else emptyList()
-                } else {
-                    portSettingsDao.getAllPortSettings().filter {
-                        it.arrivalAlertEnabled || it.departureAlertEnabled
-                    }
-                }
-                if (enabled.isNotEmpty()) fetchAndStorePortCalls(enabled)
-                // Only advance the global throttle timestamp for full refreshes.
-                if (portId == null) {
-                    fetchTimestamps.setLastFetchMs(FetchTimestamps.KEY_PORT_CALLS, now)
-                }
+                val portIds = portDao.getSelectedPortsList().map { it.portId }
+                if (portIds.isNotEmpty()) fetchAndStorePortCalls(portIds)
+                fetchTimestamps.setLastFetchMs(FetchTimestamps.KEY_PORT_CALLS, now)
                 Result.success(Unit)
             } catch (e: Exception) {
                 Log.e(TAG, "Error in refreshPortCalls: ${e.message}", e)
@@ -140,22 +121,44 @@ class PortRepository(
         }
     }
 
-    private suspend fun fetchAndStorePortCalls(portSettingsList: List<PortSettings>) {
+    /**
+     * Refresh port calls for a single newly-tracked port, bypassing the global throttle.
+     * The throttle key tracks "last full refresh"; a freshly-selected port has no cached data
+     * regardless, so it must fetch immediately. Does not advance the global timestamp.
+     */
+    suspend fun refreshPortCallsForPort(portId: String): Result<Unit> = withContext(Dispatchers.IO) {
+        refreshMutex.withLock {
+            if (portDao.getPort(portId)?.isSelected != true) {
+                return@withLock Result.success(Unit)
+            }
+            _isFetchingPortCalls.value = true
+            try {
+                fetchAndStorePortCalls(listOf(portId))
+                Result.success(Unit)
+            } catch (e: Exception) {
+                Log.e(TAG, "Error in refreshPortCallsForPort($portId): ${e.message}", e)
+                Result.failure(e)
+            } finally {
+                _isFetchingPortCalls.value = false
+            }
+        }
+    }
+
+    private suspend fun fetchAndStorePortCalls(portIds: List<String>) {
         val allPortCallEntities = mutableListOf<PortCall>()
         val processedPorts = mutableSetOf<String>()
 
-        for (portSettings in portSettingsList) {
+        for (portId in portIds) {
             try {
-                Log.d(TAG, "Processing port: ${portSettings.portId}")
-                val apiPortCalls = fetchAllPortCalls(portSettings.portId)
-                Log.d(TAG, "Fetched ${apiPortCalls.size} port calls for ${portSettings.portId}")
+                Log.d(TAG, "Processing port: $portId")
+                val apiPortCalls = fetchAllPortCalls(portId)
+                Log.d(TAG, "Fetched ${apiPortCalls.size} port calls for $portId")
 
-                val portCallEntities =
-                    convertApiPortCallsToEntities(apiPortCalls, portSettings.portId)
+                val portCallEntities = convertApiPortCallsToEntities(apiPortCalls, portId)
                 allPortCallEntities.addAll(portCallEntities)
-                processedPorts.add(portSettings.portId)
+                processedPorts.add(portId)
             } catch (e: Exception) {
-                Log.e(TAG, "Error processing port ${portSettings.portId}: ${e.message}", e)
+                Log.e(TAG, "Error processing port $portId: ${e.message}", e)
             }
         }
 

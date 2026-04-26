@@ -20,15 +20,10 @@ data class Port(
 
 @Entity(
     tableName = "port_settings",
-    indices = [
-        Index(value = ["portId"]),
-        Index(value = ["arrivalAlertEnabled", "departureAlertEnabled"])
-    ]
+    indices = [Index(value = ["portId"])]
 )
 data class PortSettings(
     @PrimaryKey val portId: String,
-    val arrivalAlertEnabled: Boolean = true,
-    val departureAlertEnabled: Boolean = true,
     val arrivalTimeOffsetHours: Int = 0,
     val arrivalTimeOffsetMinutes: Int = 0,
     val departureTimeOffsetHours: Int = 0,

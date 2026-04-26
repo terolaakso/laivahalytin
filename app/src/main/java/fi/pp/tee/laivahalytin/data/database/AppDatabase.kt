@@ -24,7 +24,7 @@ import fi.pp.tee.laivahalytin.data.model.PortSettings
         AlertHistory::class,
         BlockedShip::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 @TypeConverters(Converters::class)

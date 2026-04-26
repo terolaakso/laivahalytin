@@ -75,7 +75,6 @@ class LaivahalytinApplication : Application() {
             portDao = database.portDao(),
             apiService = apiService,
             portCallDao = database.portCallDao(),
-            portSettingsDao = database.portSettingsDao(),
             fetchTimestamps = FetchTimestamps.of(this)
         )
     }
@@ -100,8 +99,7 @@ class LaivahalytinApplication : Application() {
             nearbyShipDao = database.nearbyShipDao(),
             portDao = database.portDao(),
             blockedShipDao = database.blockedShipDao(),
-            shipRepository = shipRepository,
-            portRepository = portRepository
+            shipRepository = shipRepository
         )
     }
 
@@ -188,13 +186,14 @@ class LaivahalytinApplication : Application() {
     }
 
     /**
-     * Check for alerts immediately without waiting for the scheduled worker
+     * Kickstart on app launch: refresh port-call data and run a proximity-alert pass.
      */
     fun checkAlertsImmediately() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 Log.d("LaivahalytinApp", "Checking alerts immediately")
-                alertService.checkAllPortAlerts()
+                portRepository.refreshPortCalls(force = true)
+                alertService.checkLocationBasedAlerts()
             } catch (e: Exception) {
                 Log.e("LaivahalytinApp", "Error checking alerts immediately", e)
             }
@@ -202,15 +201,15 @@ class LaivahalytinApplication : Application() {
     }
 
     /**
-     * Check alerts for a specific port immediately (called when user configures new settings)
+     * Refresh port calls for a single port (called when user starts tracking a new port).
      */
-    fun checkPortAlertsImmediately(portCode: String) {
+    fun refreshPortCallsForPort(portCode: String) {
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                Log.d("LaivahalytinApp", "Checking alerts immediately for port: $portCode")
-                alertService.checkPortAlertsByCode(portCode)
+                Log.d("LaivahalytinApp", "Refreshing port calls for port: $portCode")
+                portRepository.refreshPortCallsForPort(portCode)
             } catch (e: Exception) {
-                Log.e("LaivahalytinApp", "Error checking alerts for port $portCode", e)
+                Log.e("LaivahalytinApp", "Error refreshing port calls for $portCode", e)
             }
         }
     }
