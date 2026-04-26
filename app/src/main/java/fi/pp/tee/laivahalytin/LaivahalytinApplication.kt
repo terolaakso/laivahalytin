@@ -99,6 +99,7 @@ class LaivahalytinApplication : Application() {
             nearbyShipDao = database.nearbyShipDao(),
             portDao = database.portDao(),
             blockedShipDao = database.blockedShipDao(),
+            proximityTrackingDao = database.proximityTrackingDao(),
             shipRepository = shipRepository
         )
     }

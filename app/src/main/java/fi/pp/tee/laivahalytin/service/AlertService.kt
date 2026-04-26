@@ -8,9 +8,11 @@ import fi.pp.tee.laivahalytin.data.database.BlockedShipDao
 import fi.pp.tee.laivahalytin.data.database.NearbyShipDao
 import fi.pp.tee.laivahalytin.data.database.PortCallDao
 import fi.pp.tee.laivahalytin.data.database.PortDao
+import fi.pp.tee.laivahalytin.data.database.ProximityTrackingDao
 import fi.pp.tee.laivahalytin.data.model.AlertHistory
 import fi.pp.tee.laivahalytin.data.model.NearbyShip
 import fi.pp.tee.laivahalytin.data.model.PortCall
+import fi.pp.tee.laivahalytin.data.model.ProximityTracking
 import fi.pp.tee.laivahalytin.data.repository.LocationRepository
 import fi.pp.tee.laivahalytin.data.repository.ShipRepository
 import fi.pp.tee.laivahalytin.util.GeoUtils
@@ -19,6 +21,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 
 class AlertService(
     context: Context,
@@ -28,6 +31,7 @@ class AlertService(
     private val nearbyShipDao: NearbyShipDao,
     portDao: PortDao,
     private val blockedShipDao: BlockedShipDao,
+    private val proximityTrackingDao: ProximityTrackingDao,
     private val shipRepository: ShipRepository
 ) {
 
@@ -37,6 +41,7 @@ class AlertService(
 
     companion object {
         private const val TAG = "AlertService"
+        private val PROXIMITY_REALERT_GRACE_MS = TimeUnit.HOURS.toMillis(1)
     }
 
     /**
@@ -112,6 +117,10 @@ class AlertService(
             val nearbyShips = result.getOrNull() ?: emptyList()
             Log.d(TAG, "Found ${nearbyShips.size} ships within $radiusKm km of user location")
 
+            proximityTrackingDao.deleteStaleTracking(
+                Date(System.currentTimeMillis() - PROXIMITY_REALERT_GRACE_MS)
+            )
+
             if (nearbyShips.isEmpty()) {
                 Log.d(TAG, "No ships found within radius")
                 return
@@ -171,6 +180,10 @@ class AlertService(
                 handleShipWithoutPortCall(ship, distanceKm)
             }
 
+            proximityTrackingDao.upsertTracking(
+                ProximityTracking(mmsi = ship.mmsi, lastSeenInRadiusAt = Date())
+            )
+
         } catch (e: Exception) {
             Log.e(TAG, "Error checking location alert for ship ${ship.mmsi}: ${e.message}", e)
         }
@@ -199,11 +212,6 @@ class AlertService(
 
         // Trigger location-based alert with port call context
         triggerLocationAlertWithPortCall(ship, nearestPortCall, distanceKm)
-
-        // NOTE: We don't mark ship.alertTriggered = true for port call alerts
-        // because we track alert history by port call ID, and the same ship
-        // might have multiple port calls that should each trigger alerts.
-        // The alertTriggered flag is only used for ships without port calls.
     }
 
     /**
@@ -216,13 +224,19 @@ class AlertService(
     ) {
         Log.d(TAG, "Processing alert for ship ${ship.mmsi} without port call context")
 
-        if (ship.alertTriggered) {
-            Log.d(
-                TAG,
-                "Skipping new alert for ship ${ship.mmsi} as an alert has been already triggered."
-            )
-            return
+        val previousTracking = proximityTrackingDao.getTracking(ship.mmsi)
+
+        if (previousTracking != null) {
+            val ageMs = System.currentTimeMillis() - previousTracking.lastSeenInRadiusAt.time
+            if (ageMs < PROXIMITY_REALERT_GRACE_MS) {
+                Log.d(
+                    TAG,
+                    "Skipping proximity alert for ship ${ship.mmsi} — last seen in radius ${ageMs / 1000}s ago (< ${PROXIMITY_REALERT_GRACE_MS / 1000}s)"
+                )
+                return
+            }
         }
+
         // Use the name and destination that were already fetched and stored in the database
         val shipName = ship.name.takeIf { it.isNotBlank() }
         val destination = ship.destination?.takeIf { it.isNotBlank() }
@@ -234,12 +248,6 @@ class AlertService(
 
         // Trigger alert using the stored metadata
         triggerLocationAlertWithoutPortCall(ship, distanceKm, shipName, destination)
-
-        // Mark ship as alert triggered to prevent repeated alerts while ship stays in range
-        // This flag will be reset when the ship leaves the radius (ship gets removed from DB)
-        // and re-enters (ship gets inserted as new entry)
-        val updatedShip = ship.copy(alertTriggered = true)
-        nearbyShipDao.updateNearbyShip(updatedShip)
     }
 
     /**

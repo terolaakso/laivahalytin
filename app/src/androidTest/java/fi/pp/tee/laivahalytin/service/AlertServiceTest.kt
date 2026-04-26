@@ -30,6 +30,7 @@ class AlertServiceTest {
             nearbyShipDao = app.database.nearbyShipDao(),
             portDao = app.database.portDao(),
             blockedShipDao = app.database.blockedShipDao(),
+            proximityTrackingDao = app.database.proximityTrackingDao(),
             shipRepository = app.shipRepository
         )
     }

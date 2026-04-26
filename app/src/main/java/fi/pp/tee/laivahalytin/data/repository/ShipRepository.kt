@@ -124,8 +124,7 @@ class ShipRepository(
                                     feature.properties.timestampExternal ?: now.time
                                 ),
                                 firstSeenTime = existingShip?.firstSeenTime ?: now,
-                                lastSeenTime = now,
-                                alertTriggered = existingShip?.alertTriggered ?: false
+                                lastSeenTime = now
                             )
                         }
 
@@ -214,8 +213,7 @@ class ShipRepository(
                             targetShip.properties.timestampExternal ?: now.time
                         ),
                         firstSeenTime = existingShip?.firstSeenTime ?: now,
-                        lastSeenTime = now,
-                        alertTriggered = existingShip?.alertTriggered ?: false
+                        lastSeenTime = now
                     )
 
                     nearbyShipDao.insertNearbyShip(ship)

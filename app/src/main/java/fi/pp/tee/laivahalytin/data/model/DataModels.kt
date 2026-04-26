@@ -59,8 +59,13 @@ data class NearbyShip(
     val longitude: Double,
     val lastUpdated: Date,
     val firstSeenTime: Date,
-    val lastSeenTime: Date,
-    val alertTriggered: Boolean = false
+    val lastSeenTime: Date
+)
+
+@Entity(tableName = "proximity_tracking")
+data class ProximityTracking(
+    @PrimaryKey val mmsi: Long,
+    val lastSeenInRadiusAt: Date
 )
 
 @Entity(

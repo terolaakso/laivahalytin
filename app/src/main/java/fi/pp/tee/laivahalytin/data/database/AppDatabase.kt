@@ -13,6 +13,7 @@ import fi.pp.tee.laivahalytin.data.model.NearbyShip
 import fi.pp.tee.laivahalytin.data.model.Port
 import fi.pp.tee.laivahalytin.data.model.PortCall
 import fi.pp.tee.laivahalytin.data.model.PortSettings
+import fi.pp.tee.laivahalytin.data.model.ProximityTracking
 
 @Database(
     entities = [
@@ -22,9 +23,10 @@ import fi.pp.tee.laivahalytin.data.model.PortSettings
         NearbyShip::class,
         PortCall::class,
         AlertHistory::class,
-        BlockedShip::class
+        BlockedShip::class,
+        ProximityTracking::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -36,6 +38,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun portCallDao(): PortCallDao
     abstract fun alertHistoryDao(): AlertHistoryDao
     abstract fun blockedShipDao(): BlockedShipDao
+    abstract fun proximityTrackingDao(): ProximityTrackingDao
 
     companion object {
     }

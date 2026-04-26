@@ -14,6 +14,7 @@ import fi.pp.tee.laivahalytin.data.model.NearbyShip
 import fi.pp.tee.laivahalytin.data.model.Port
 import fi.pp.tee.laivahalytin.data.model.PortCall
 import fi.pp.tee.laivahalytin.data.model.PortSettings
+import fi.pp.tee.laivahalytin.data.model.ProximityTracking
 import java.util.Date
 
 @Dao
@@ -101,9 +102,18 @@ interface NearbyShipDao {
 
     @Query("DELETE FROM nearby_ships")
     suspend fun clearAllNearbyShips()
+}
 
-    @Query("UPDATE nearby_ships SET alertTriggered = :triggered WHERE mmsi = :mmsi")
-    suspend fun updateAlertTriggered(mmsi: Long, triggered: Boolean)
+@Dao
+interface ProximityTrackingDao {
+    @Query("SELECT * FROM proximity_tracking WHERE mmsi = :mmsi")
+    suspend fun getTracking(mmsi: Long): ProximityTracking?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertTracking(tracking: ProximityTracking)
+
+    @Query("DELETE FROM proximity_tracking WHERE lastSeenInRadiusAt < :cutoff")
+    suspend fun deleteStaleTracking(cutoff: Date)
 }
 
 @Dao

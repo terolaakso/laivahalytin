@@ -14,8 +14,7 @@ class ShipRepositoryKeepMmsisTest {
         longitude = 0.0,
         lastUpdated = Date(0),
         firstSeenTime = Date(0),
-        lastSeenTime = Date(0),
-        alertTriggered = false
+        lastSeenTime = Date(0)
     )
 
     @Test
