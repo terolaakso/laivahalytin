@@ -6,10 +6,18 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import fi.pp.tee.laivahalytin.databinding.FragmentShipsBinding
 import fi.pp.tee.laivahalytin.ui.adapter.ShipsAdapter
 import fi.pp.tee.laivahalytin.ui.viewmodel.ShipsViewModel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+private const val REFRESH_COLORS_PAYLOAD = "refresh_colors"
+private const val REFRESH_COLORS_INTERVAL_MS = 60_000L
 
 class ShipsFragment : Fragment() {
 
@@ -34,6 +42,22 @@ class ShipsFragment : Fragment() {
 
         setupRecyclerView()
         observeShips()
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                while (true) {
+                    refreshRowColors()
+                    delay(REFRESH_COLORS_INTERVAL_MS)
+                }
+            }
+        }
+    }
+
+    private fun refreshRowColors() {
+        val count = shipsAdapter.itemCount
+        if (count > 0) {
+            shipsAdapter.notifyItemRangeChanged(0, count, REFRESH_COLORS_PAYLOAD)
+        }
     }
 
     override fun onResume() {
