@@ -5,15 +5,19 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MediatorLiveData
+import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.asLiveData
 import androidx.lifecycle.viewModelScope
 import fi.pp.tee.laivahalytin.LaivahalytinApplication
 import fi.pp.tee.laivahalytin.data.model.AlertDisplayItem
 import fi.pp.tee.laivahalytin.data.model.BlockedShip
 import fi.pp.tee.laivahalytin.data.model.PortCall
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Date
 import java.util.concurrent.TimeUnit
+
+private const val NEXT_ALERT_TICK_INTERVAL_MS = 60_000L
 
 class ShipsViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as LaivahalytinApplication
@@ -36,6 +40,10 @@ class ShipsViewModel(application: Application) : AndroidViewModel(application) {
     private val blockedShips = blockedShipDao.getAllBlockedShips()
     private val allPortSettings = portSettingsDao.getAllPortSettingsLive()
 
+    // Drives recomputation of `isNextAlert` as wall-clock time crosses alert times,
+    // even when no underlying DB row has changed.
+    private val nextAlertTick = MutableLiveData<Long>(0L)
+
     init {
         // Combine past alerts and future potential alerts
         _shipsDisplayItems.addSource(allPortCalls) { combineSources() }
@@ -43,6 +51,14 @@ class ShipsViewModel(application: Application) : AndroidViewModel(application) {
         _shipsDisplayItems.addSource(selectedPorts) { combineSources() }
         _shipsDisplayItems.addSource(blockedShips) { combineSources() }
         _shipsDisplayItems.addSource(allPortSettings) { combineSources() }
+        _shipsDisplayItems.addSource(nextAlertTick) { combineSources() }
+
+        viewModelScope.launch {
+            while (true) {
+                delay(NEXT_ALERT_TICK_INTERVAL_MS)
+                nextAlertTick.postValue(System.currentTimeMillis())
+            }
+        }
     }
 
     private fun combineSources() {
@@ -116,7 +132,20 @@ class ShipsViewModel(application: Application) : AndroidViewModel(application) {
 
             // Sort by alert time
             val sortedItems = displayItems.sortedBy { it.alertTime ?: Date(0) }
-            _shipsDisplayItems.postValue(sortedItems)
+
+            // Mark the soonest future alert so the adapter can highlight it without
+            // relying on bind-time position lookups (DiffUtil sees the flag flip).
+            val tickNow = Date()
+            val nextIndex = sortedItems.indexOfFirst { it.alertTime?.after(tickNow) == true }
+            val flagged = if (nextIndex >= 0) {
+                sortedItems.mapIndexed { idx, item ->
+                    if (idx == nextIndex) item.copy(isNextAlert = true) else item
+                }
+            } else {
+                sortedItems
+            }
+
+            _shipsDisplayItems.postValue(flagged)
         }
     }
 

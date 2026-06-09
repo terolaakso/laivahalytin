@@ -38,8 +38,7 @@ class ShipsAdapter(
     }
 
     fun getNextAlertPosition(): Int {
-        val now = Date()
-        return currentList.indexOfFirst { it.alertTime?.after(now) == true }
+        return currentList.indexOfFirst { it.isNextAlert }
     }
 
     inner class ShipViewHolder(
@@ -164,9 +163,10 @@ class ShipsAdapter(
                     // Style for future alerts
                     root.alpha = 1.0f
 
-                    // Highlight the next alert (first future alert in the list)
-                    val isNextAlert = alertTime != null && alertTime.after(now) &&
-                            bindingAdapterPosition == getNextAlertPosition()
+                    // Flag is set by the ViewModel so DiffUtil rebinds both ships when the
+                    // role shifts; alertTime guard covers the sub-tick gap if the flagged
+                    // ship's alert just crossed into the past.
+                    val isNextAlert = item.isNextAlert && alertTime != null && alertTime.after(now)
 
                     if (isNextAlert) {
                         root.strokeWidth = 4
@@ -229,10 +229,6 @@ class ShipsAdapter(
 
                 else -> item.portName
             }
-        }
-
-        private fun getNextAlertPosition(): Int {
-            return this@ShipsAdapter.getNextAlertPosition()
         }
     }
 

@@ -128,7 +128,8 @@ data class AlertDisplayItem(
     val prevPortCountry: String? = null, // Previous port country for arriving ships
     val nextPortId: String? = null, // Next port ID for departing ships
     val nextPortName: String? = null, // Next port name for departing ships
-    val nextPortCountry: String? = null // Next port country for departing ships
+    val nextPortCountry: String? = null, // Next port country for departing ships
+    val isNextAlert: Boolean = false // The soonest future alert at the moment the list was emitted
 )
 
 /**
