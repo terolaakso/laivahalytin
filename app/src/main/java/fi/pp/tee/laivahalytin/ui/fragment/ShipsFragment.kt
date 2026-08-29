@@ -82,8 +82,8 @@ class ShipsFragment : Fragment() {
     }
 
     private fun setupRecyclerView() {
-        shipsAdapter = ShipsAdapter { mmsi, isBlocked ->
-            viewModel.toggleShipBlock(mmsi, isBlocked)
+        shipsAdapter = ShipsAdapter { mmsi, imo, isBlocked ->
+            viewModel.toggleShipBlock(mmsi, imo, isBlocked)
         }
 
         binding.recyclerViewShips.apply {

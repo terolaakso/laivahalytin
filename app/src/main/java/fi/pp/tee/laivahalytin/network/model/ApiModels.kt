@@ -34,6 +34,7 @@ data class ApiPortCall(
     val prevPort: String? = null,
     val nextPort: String? = null,
     val mmsi: Long,
+    val imoLloyds: Long = 0,
     val vesselName: String,
     val portAreaDetails: List<ApiPortAreaDetail>? = null,
 )
@@ -72,4 +73,5 @@ data class ShipProperties(
 data class ApiShipMetadataResponse(
     val name: String,
     val destination: String,
+    val imo: Long? = null,
 )

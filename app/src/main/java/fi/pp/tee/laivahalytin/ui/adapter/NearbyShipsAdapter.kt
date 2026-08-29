@@ -13,7 +13,7 @@ import fi.pp.tee.laivahalytin.databinding.ItemNearbyShipBinding
 import java.text.DecimalFormat
 
 class NearbyShipsAdapter(
-    private val onBlockToggle: (Long, Boolean) -> Unit,
+    private val onBlockToggle: (Long, Long, Boolean) -> Unit,
     private val onShipSelected: (NearbyShipItem) -> Unit = {}
 ) :
     ListAdapter<NearbyShipItem, NearbyShipsAdapter.NearbyShipViewHolder>(NearbyShipDiffCallback()) {
@@ -86,7 +86,7 @@ class NearbyShipsAdapter(
                 
                 // Set click listener for the button
                 buttonToggleBlock.setOnClickListener {
-                    onBlockToggle(item.mmsi, !item.isBlocked)
+                    onBlockToggle(item.mmsi, item.imo, !item.isBlocked)
                 }
                 
                 // Show selection indicator if this ship is selected

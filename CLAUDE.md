@@ -57,10 +57,10 @@ App uses `AlarmManager` (not WorkManager) for exact alert timing. Flow:
 
 ### Database Changes
 
-Database uses `fallbackToDestructiveMigration()`. When modifying entities:
+Database uses Room migrations (see `MIGRATION_*` in [AppDatabase.kt](app/src/main/java/fi/pp/tee/laivahalytin/data/database/AppDatabase.kt)). `fallbackToDestructiveMigration()` is kept only as a last-resort net for installs with no defined migration path. When modifying entities:
 1. Change entity in [DataModels.kt](app/src/main/java/fi/pp/tee/laivahalytin/data/model/DataModels.kt)
 2. Increment version in [AppDatabase.kt](app/src/main/java/fi/pp/tee/laivahalytin/data/database/AppDatabase.kt)
-3. Add proper Migration or accept data loss (current mode)
+3. Add a `Migration(old, new)` covering the schema change and register it via `addMigrations(...)` in [LaivahalytinApplication.kt](app/src/main/java/fi/pp/tee/laivahalytin/LaivahalytinApplication.kt) — do not rely on destructive fallback for data you want to keep
 
 ### Alerts
 

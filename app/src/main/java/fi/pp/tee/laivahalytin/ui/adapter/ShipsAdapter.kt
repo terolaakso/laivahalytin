@@ -17,7 +17,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.DurationUnit
 
 class ShipsAdapter(
-    private val onBlockToggle: (Long, Boolean) -> Unit
+    private val onBlockToggle: (Long, Long, Boolean) -> Unit
 ) :
     ListAdapter<AlertDisplayItem, ShipsAdapter.ShipViewHolder>(ShipDiffCallback()) {
 
@@ -188,7 +188,7 @@ class ShipsAdapter(
 
                 // Set click listener for the button
                 buttonToggleBlock.setOnClickListener {
-                    onBlockToggle(item.mmsi, !item.isBlocked)
+                    onBlockToggle(item.mmsi, item.imo, !item.isBlocked)
                 }
             }
         }

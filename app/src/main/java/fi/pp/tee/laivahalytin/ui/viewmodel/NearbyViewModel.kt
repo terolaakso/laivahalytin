@@ -15,6 +15,9 @@ import fi.pp.tee.laivahalytin.data.model.PortCall
 import fi.pp.tee.laivahalytin.data.repository.LocationRepository
 import fi.pp.tee.laivahalytin.util.GeoUtils
 import fi.pp.tee.laivahalytin.util.PortCallUtils
+import fi.pp.tee.laivahalytin.util.ShipMatching
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 class NearbyViewModel(application: Application) : AndroidViewModel(application) {
@@ -34,6 +37,11 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _isRefreshing = MutableLiveData<Boolean>()
     val isRefreshing: LiveData<Boolean> = _isRefreshing
+
+    // True while the display path is resolving a location fix and there is nothing to show
+    // yet. Drives a loading indicator so a cold/slow GPS fix isn't a bare empty tab.
+    private val _isLocating = MutableLiveData<Boolean>()
+    val isLocating: LiveData<Boolean> = _isLocating
 
     private val _errorMessage = MutableLiveData<String?>()
     val errorMessage: LiveData<String?> = _errorMessage
@@ -58,12 +66,20 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    private var combineJob: Job? = null
+
     private fun combineSources() {
-        viewModelScope.launch {
+        // Cancel any in-flight pass so the most recent trigger wins. Each DB change
+        // (ships, blocks, settings) re-runs this; without cancellation a slow pass — e.g.
+        // one awaiting a GPS fix — can finish last and overwrite the list with the stale
+        // snapshot it read, so the tab "ignores" a refresh that completed in the meantime.
+        combineJob?.cancel()
+        combineJob = viewModelScope.launch {
             try {
                 val nearbyShips = nearbyShipDao.getAllNearbyShipsList()
                 val blockedShips = blockedShipDao.getAllBlockedShipsList()
-                val blockedMmsiSet = blockedShips.map { it.mmsi }.toSet()
+                val blockedMmsiSet = blockedShips.map { it.mmsi }.filter { it > 0 }.toSet()
+                val blockedImoSet = blockedShips.mapNotNull { it.imo }.filter { it > 0 }.toSet()
 
                 if (nearbyShips.isEmpty()) {
                     _nearbyShips.value = emptyList()
@@ -71,8 +87,16 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
                 }
 
                 // Get current location (GPS or ship-based depending on settings)
-                // This uses the centralized logic from LocationRepository
-                val currentLocation = locationRepository.getCurrentLocation(lowPower = false)
+                // This uses the centralized logic from LocationRepository.
+                // Show a locating indicator only on first/empty load, so routine re-renders
+                // (e.g. after blocking a ship) don't flash the spinner while the list is up.
+                val showLocating = _nearbyShips.value.isNullOrEmpty()
+                if (showLocating) _isLocating.value = true
+                val currentLocation = try {
+                    locationRepository.getCurrentLocation(lowPower = false)
+                } finally {
+                    if (showLocating) _isLocating.value = false
+                }
                 if (currentLocation == null) {
                     _errorMessage.value = "Sijaintia ei voitu määrittää"
                     _nearbyShips.value = emptyList()
@@ -94,7 +118,7 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
 
                     // Get the nearest port call for this ship (single DB query)
                     val nearestPortCall =
-                        PortCallUtils.findNearestPortCallToCurrentTime(ship.mmsi, portCallDao)
+                        PortCallUtils.findNearestPortCallToCurrentTime(ship.mmsi, ship.imo ?: 0L, portCallDao)
 
                     // Try to get a better ship name if current name is empty
                     val displayName = when {
@@ -125,12 +149,15 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
 
                     NearbyShipItem(
                         mmsi = ship.mmsi,
+                        imo = ship.imo ?: 0L,
                         name = displayName,
                         distance = distance,
                         latitude = ship.latitude,
                         longitude = ship.longitude,
                         lastUpdated = ship.lastUpdated,
-                        isBlocked = blockedMmsiSet.contains(ship.mmsi),
+                        isBlocked = ShipMatching.isBlocked(
+                            ship.mmsi, ship.imo ?: 0L, blockedMmsiSet, blockedImoSet
+                        ),
                         portCallId = portCallInfo?.portCallId,
                         currentPortName = portCallInfo?.currentPortName,
                         currentPortCountry = portCallInfo?.currentPortCountry,
@@ -146,6 +173,9 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
                 Log.d("NearbyViewModel", "Displaying ${nearbyShipItems.size} nearby ships")
                 _nearbyShips.value = nearbyShipItems
 
+            } catch (e: CancellationException) {
+                // A newer pass superseded this one — leave its (in-progress) result alone.
+                throw e
             } catch (e: Exception) {
                 Log.e("NearbyViewModel", "Exception in combineSources", e)
                 _errorMessage.value = "Odottamaton virhe: ${e.message}"
@@ -214,21 +244,28 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
         _errorMessage.value = null
     }
 
-    fun toggleShipBlock(mmsi: Long, isBlocked: Boolean) {
+    fun toggleShipBlock(mmsi: Long, imo: Long, isBlocked: Boolean) {
         viewModelScope.launch {
             try {
                 if (isBlocked) {
                     // Block the ship
                     val shipName = nearbyShipDao.getNearbyShip(mmsi)?.name ?: "Alus $mmsi"
                     val blockedShip = BlockedShip(
-                        mmsi = mmsi, shipName = shipName, blockedAt = java.util.Date()
+                        mmsi = mmsi,
+                        shipName = shipName,
+                        blockedAt = java.util.Date(),
+                        imo = imo.takeIf { it > 0 }
                     )
+                    // Surrogate-id table no longer dedups by MMSI on insert; clear any
+                    // existing block for the same identity first to avoid duplicates.
+                    blockedShipDao.removeBlockedShipByMmsiOrImo(mmsi, imo)
                     blockedShipDao.insertBlockedShip(blockedShip)
-                    Log.d("NearbyViewModel", "Blocked ship: $mmsi")
+                    Log.d("NearbyViewModel", "Blocked ship: mmsi=$mmsi imo=$imo")
                 } else {
-                    // Unblock the ship
-                    blockedShipDao.removeBlockedShip(mmsi)
-                    Log.d("NearbyViewModel", "Unblocked ship: $mmsi")
+                    // Unblock the ship by MMSI or IMO, since it may have been blocked
+                    // under a different MMSI namespace (e.g. a stale port-call MMSI).
+                    blockedShipDao.removeBlockedShipByMmsiOrImo(mmsi, imo)
+                    Log.d("NearbyViewModel", "Unblocked ship: mmsi=$mmsi imo=$imo")
                 }
             } catch (e: Exception) {
                 Log.e("NearbyViewModel", "Error toggling ship block for MMSI $mmsi", e)

@@ -43,9 +43,6 @@ interface PortDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertPorts(ports: List<Port>)
 
-    @Update
-    suspend fun updatePort(port: Port)
-
     @Query("UPDATE ports SET isSelected = :isSelected WHERE portId = :portId")
     suspend fun updatePortSelection(portId: String, isSelected: Boolean)
 }
@@ -55,20 +52,11 @@ interface PortSettingsDao {
     @Query("SELECT * FROM port_settings WHERE portId = :portId")
     suspend fun getPortSettings(portId: String): PortSettings?
 
-    @Query("SELECT * FROM port_settings WHERE portId = :portId")
-    fun getPortSettingsLive(portId: String): LiveData<PortSettings?>
-
-    @Query("SELECT * FROM port_settings")
-    suspend fun getAllPortSettings(): List<PortSettings>
-
     @Query("SELECT * FROM port_settings")
     fun getAllPortSettingsLive(): LiveData<List<PortSettings>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertPortSettings(settings: PortSettings)
-
-    @Update
-    suspend fun updatePortSettings(settings: PortSettings)
 
     @Delete
     suspend fun deletePortSettings(settings: PortSettings)
@@ -94,9 +82,6 @@ interface NearbyShipDao {
     @Update
     suspend fun updateNearbyShip(ship: NearbyShip)
 
-    @Query("DELETE FROM nearby_ships WHERE mmsi = :mmsi")
-    suspend fun removeNearbyShip(mmsi: Long)
-
     @Query("DELETE FROM nearby_ships WHERE mmsi NOT IN (:currentMmsiList)")
     suspend fun removeShipsNotInList(currentMmsiList: List<Long>)
 
@@ -121,23 +106,14 @@ interface PortCallDao {
     @Query("SELECT * FROM port_calls ORDER BY estimatedTime DESC")
     fun getAllPortCalls(): LiveData<List<PortCall>>
 
-    @Query("SELECT * FROM port_calls WHERE portId = :portId ORDER BY estimatedTime DESC")
-    fun getPortCallsForPort(portId: String): LiveData<List<PortCall>>
-
-    @Query("SELECT * FROM port_calls WHERE mmsi = :mmsi ORDER BY estimatedTime DESC")
-    suspend fun getPortCallsForShip(mmsi: Long): List<PortCall>
-
     @Query("SELECT * FROM port_calls WHERE mmsi = :mmsi ORDER BY estimatedTime DESC")
     suspend fun getPortCallsByMmsi(mmsi: Long): List<PortCall>
 
-    @Query("SELECT * FROM port_calls WHERE id = :id")
-    suspend fun getPortCall(id: String): PortCall?
+    @Query("SELECT * FROM port_calls WHERE imoLloyds = :imo ORDER BY estimatedTime DESC")
+    suspend fun getPortCallsByImo(imo: Long): List<PortCall>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertPortCalls(portCalls: List<PortCall>)
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertPortCall(portCall: PortCall)
 
     @Query("DELETE FROM port_calls WHERE portId = :portId")
     suspend fun deletePortCallsForPort(portId: String)
@@ -145,26 +121,11 @@ interface PortCallDao {
 
 @Dao
 interface AlertHistoryDao {
-    @Query("SELECT * FROM alert_history ORDER BY alertTime DESC")
-    fun getAllAlerts(): LiveData<List<AlertHistory>>
-
-    @Query("SELECT * FROM alert_history WHERE alertTime >= :fromTime AND alertTime <= :toTime ORDER BY alertTime ASC")
-    fun getAlertsInRange(fromTime: Date, toTime: Date): LiveData<List<AlertHistory>>
-
     @Query("SELECT * FROM alert_history WHERE portCallId = :portCallId AND eventType = :eventType")
     suspend fun getAlertForPortCall(portCallId: String, eventType: String): AlertHistory?
 
-    @Query("SELECT * FROM alert_history WHERE mmsi = :mmsi AND eventType = :eventType AND alertTime >= :fromTime ORDER BY alertTime DESC LIMIT 1")
-    suspend fun getRecentAlert(mmsi: String, eventType: String, fromTime: Date): AlertHistory?
-
     @Insert
     suspend fun insertAlert(alert: AlertHistory)
-
-    @Update
-    suspend fun updateAlert(alert: AlertHistory)
-
-    @Query("DELETE FROM alert_history WHERE id = :id")
-    suspend fun deleteAlert(id: Long)
 
     @Query("DELETE FROM alert_history WHERE portId = :portId")
     suspend fun deleteAlertsForPort(portId: String)
@@ -177,9 +138,6 @@ interface AppSettingsDao {
 
     @Query("SELECT * FROM app_settings WHERE id = 1")
     fun getAppSettingsLive(): LiveData<AppSettings?>
-
-    @Query("SELECT * FROM app_settings WHERE id = 1")
-    fun getAppSettingsSyncBlocking(): AppSettings?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAppSettings(settings: AppSettings)
@@ -205,18 +163,16 @@ interface BlockedShipDao {
     @Query("SELECT * FROM blocked_ships ORDER BY blockedAt DESC")
     suspend fun getAllBlockedShipsList(): List<BlockedShip>
 
-    @Query("SELECT * FROM blocked_ships WHERE mmsi = :mmsi")
-    suspend fun getBlockedShip(mmsi: Long): BlockedShip?
-
-    @Query("SELECT COUNT(*) > 0 FROM blocked_ships WHERE mmsi = :mmsi")
-    suspend fun isShipBlocked(mmsi: Long): Boolean
-
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertBlockedShip(blockedShip: BlockedShip)
 
-    @Query("DELETE FROM blocked_ships WHERE mmsi = :mmsi")
-    suspend fun removeBlockedShip(mmsi: Long)
-
-    @Query("DELETE FROM blocked_ships")
-    suspend fun clearAllBlockedShips()
+    /**
+     * Remove a block by MMSI (when [mmsi] > 0) or by IMO (when [imo] > 0). Mirrors
+     * [ShipMatching.isBlocked] so a ship blocked under one identity namespace (e.g. a stale
+     * port-call MMSI) can be unblocked from a row keyed by the other (e.g. the live AIS MMSI).
+     * The `mmsi > 0` guard is essential: `mmsi = 0` is shared by many IMO-only ships, so an
+     * unguarded `mmsi = 0` match would wipe every such block at once. `<= 0` never matches.
+     */
+    @Query("DELETE FROM blocked_ships WHERE (:mmsi > 0 AND mmsi = :mmsi) OR (:imo > 0 AND imo = :imo)")
+    suspend fun removeBlockedShipByMmsiOrImo(mmsi: Long, imo: Long)
 }

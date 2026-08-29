@@ -107,17 +107,21 @@ class ShipRepository(
                             val now = Date()
                             val mmsi = feature.properties.mmsi
 
-                            // Try to get ship name and destination from existing port call data, then API if needed
-                            val (shipName, destination) = getShipMetadataFromPortCalls(mmsi)
+                            // Try to get ship metadata from existing port call data, then API if needed
+                            val meta = getShipMetadataFromPortCalls(mmsi)
                                 ?: fetchShipMetadataFromApi(mmsi)
-                                ?: Pair("", null)
+                                ?: ShipMeta("", null, null)
 
                             val existingShip = nearbyShipDao.getNearbyShip(mmsi)
 
                             NearbyShip(
                                 mmsi = mmsi,
-                                name = shipName,
-                                destination = destination,
+                                name = meta.name,
+                                destination = meta.destination,
+                                // IMO is a permanent identifier; never drop a known one just
+                                // because a later metadata lookup transiently failed, or the
+                                // IMO-block suppression for this ship would silently lapse.
+                                imo = meta.imo ?: existingShip?.imo,
                                 latitude = feature.geometry.coordinates[1],
                                 longitude = feature.geometry.coordinates[0],
                                 lastUpdated = Date(
@@ -196,17 +200,21 @@ class ShipRepository(
                 if (targetShip != null) {
                     val now = Date()
 
-                    // Try to get ship name and destination from existing port call data, then API if needed
-                    val (shipName, destination) = getShipMetadataFromPortCalls(mmsi)
+                    // Try to get ship metadata from existing port call data, then API if needed
+                    val meta = getShipMetadataFromPortCalls(mmsi)
                         ?: fetchShipMetadataFromApi(mmsi)
-                        ?: Pair("", null)
+                        ?: ShipMeta("", null, null)
 
                     val existingShip = nearbyShipDao.getNearbyShip(mmsi)
 
                     val ship = NearbyShip(
                         mmsi = mmsi,
-                        name = shipName,
-                        destination = destination,
+                        name = meta.name,
+                        destination = meta.destination,
+                        // IMO is a permanent identifier; never drop a known one just
+                        // because a later metadata lookup transiently failed, or the
+                        // IMO-block suppression for this ship would silently lapse.
+                        imo = meta.imo ?: existingShip?.imo,
                         latitude = targetShip.geometry.coordinates[1],
                         longitude = targetShip.geometry.coordinates[0],
                         lastUpdated = Date(
@@ -252,17 +260,19 @@ class ShipRepository(
         }
     }
 
+    private data class ShipMeta(val name: String, val destination: String?, val imo: Long?)
+
     /**
-     * Try to get ship name and destination from existing port call data
+     * Try to get ship name, destination and IMO from existing port call data
      */
-    private suspend fun getShipMetadataFromPortCalls(mmsi: Long): Pair<String, String?>? {
+    private suspend fun getShipMetadataFromPortCalls(mmsi: Long): ShipMeta? {
         return try {
             val portCalls = portCallDao.getPortCallsByMmsi(mmsi)
             // Get the most recent port call with a non-empty ship name
             val portCall = portCalls.firstOrNull { it.shipName.isNotBlank() }
             if (portCall != null) {
                 // We don't have destination in port calls, so return null for destination
-                Pair(portCall.shipName, null)
+                ShipMeta(portCall.shipName, null, portCall.imoLloyds.takeIf { it > 0 })
             } else {
                 null
             }
@@ -273,9 +283,9 @@ class ShipRepository(
     }
 
     /**
-     * Try to fetch ship name and destination from API metadata
+     * Try to fetch ship name, destination and IMO from API metadata
      */
-    private suspend fun fetchShipMetadataFromApi(mmsi: Long): Pair<String, String?>? {
+    private suspend fun fetchShipMetadataFromApi(mmsi: Long): ShipMeta? {
         return try {
             Log.d("ShipRepository", "Fetching ship metadata from API for MMSI $mmsi")
             val response = apiService.getShipMetadata(mmsi.toString())
@@ -287,7 +297,11 @@ class ShipRepository(
                         "ShipRepository",
                         "Successfully fetched ship metadata for MMSI $mmsi: name='${metadata.name}', destination='${metadata.destination}'"
                     )
-                    return Pair(metadata.name, metadata.destination.takeIf { it.isNotBlank() })
+                    return ShipMeta(
+                        metadata.name,
+                        metadata.destination.takeIf { it.isNotBlank() },
+                        metadata.imo?.takeIf { it > 0 }
+                    )
                 }
             } else {
                 Log.w(

@@ -12,6 +12,7 @@ import fi.pp.tee.laivahalytin.LaivahalytinApplication
 import fi.pp.tee.laivahalytin.data.model.AlertDisplayItem
 import fi.pp.tee.laivahalytin.data.model.BlockedShip
 import fi.pp.tee.laivahalytin.data.model.PortCall
+import fi.pp.tee.laivahalytin.util.ShipMatching
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Date
@@ -66,7 +67,8 @@ class ShipsViewModel(application: Application) : AndroidViewModel(application) {
         val portsList = allPorts.value ?: emptyList()
         val selectedPortsList = selectedPorts.value ?: emptyList()
         val blockedShipsList = blockedShips.value ?: emptyList()
-        val blockedMmsiSet = blockedShipsList.map { it.mmsi }.toSet()
+        val blockedMmsiSet = blockedShipsList.map { it.mmsi }.filter { it > 0 }.toSet()
+        val blockedImoSet = blockedShipsList.mapNotNull { it.imo }.filter { it > 0 }.toSet()
 
         viewModelScope.launch {
             // Time range: 24 hours ago to 24 hours in the future
@@ -107,6 +109,7 @@ class ShipsViewModel(application: Application) : AndroidViewModel(application) {
                         AlertDisplayItem(
                             id = "${portCall.id}_${portCall.eventType}",
                             mmsi = portCall.mmsi,
+                            imo = portCall.imoLloyds,
                             shipName = portCall.shipName,
                             portId = portCall.portId,
                             portName = port?.name ?: portCall.portId,
@@ -115,7 +118,9 @@ class ShipsViewModel(application: Application) : AndroidViewModel(application) {
                             alertTime = calculatedAlertTime,
                             estimatedEventTime = portCall.estimatedTime,
                             actualEventTime = portCall.actualTime,
-                            isBlocked = blockedMmsiSet.contains(portCall.mmsi),
+                            isBlocked = ShipMatching.isBlocked(
+                                portCall.mmsi, portCall.imoLloyds, blockedMmsiSet, blockedImoSet
+                            ),
                             prevPortId = portCall.prevPort,
                             prevPortName = prevPort?.name,
                             prevPortCountry = prevPort?.country,
@@ -218,23 +223,37 @@ class ShipsViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun toggleShipBlock(mmsi: Long, isBlocked: Boolean) {
+    fun toggleShipBlock(mmsi: Long, imo: Long, isBlocked: Boolean) {
         viewModelScope.launch {
             try {
                 if (isBlocked) {
-                    // Block the ship - find ship name from port calls
-                    val shipName = portCallDao.getPortCallsByMmsi(mmsi).firstOrNull()?.shipName ?: "Alus $mmsi"
+                    // Block the ship - resolve the name by the same identity used to match.
+                    // MMSI 0 is ambiguous (many ships share it), so fall back to IMO there.
+                    val namePortCall = if (mmsi > 0) {
+                        portCallDao.getPortCallsByMmsi(mmsi).firstOrNull()
+                    } else if (imo > 0) {
+                        portCallDao.getPortCallsByImo(imo).firstOrNull()
+                    } else {
+                        null
+                    }
+                    val shipName = namePortCall?.shipName
+                        ?: if (imo > 0) "Alus (IMO $imo)" else "Alus $mmsi"
                     val blockedShip = BlockedShip(
                         mmsi = mmsi,
                         shipName = shipName,
-                        blockedAt = java.util.Date()
+                        blockedAt = java.util.Date(),
+                        imo = imo.takeIf { it > 0 }
                     )
+                    // Surrogate-id table no longer dedups by MMSI on insert; clear any
+                    // existing block for the same identity first to avoid duplicates.
+                    blockedShipDao.removeBlockedShipByMmsiOrImo(mmsi, imo)
                     blockedShipDao.insertBlockedShip(blockedShip)
-                    Log.d("ShipsViewModel", "Blocked ship: $mmsi")
+                    Log.d("ShipsViewModel", "Blocked ship: mmsi=$mmsi imo=$imo")
                 } else {
-                    // Unblock the ship
-                    blockedShipDao.removeBlockedShip(mmsi)
-                    Log.d("ShipsViewModel", "Unblocked ship: $mmsi")
+                    // Unblock the ship by MMSI or IMO, since it may have been blocked
+                    // under a different MMSI namespace (e.g. the live AIS MMSI).
+                    blockedShipDao.removeBlockedShipByMmsiOrImo(mmsi, imo)
+                    Log.d("ShipsViewModel", "Unblocked ship: mmsi=$mmsi imo=$imo")
                 }
             } catch (e: Exception) {
                 Log.e("ShipsViewModel", "Error toggling ship block for MMSI $mmsi", e)

@@ -17,6 +17,7 @@ import fi.pp.tee.laivahalytin.data.repository.LocationRepository
 import fi.pp.tee.laivahalytin.data.repository.ShipRepository
 import fi.pp.tee.laivahalytin.util.GeoUtils
 import fi.pp.tee.laivahalytin.util.PortCallUtils
+import fi.pp.tee.laivahalytin.util.ShipMatching
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Date
@@ -126,8 +127,12 @@ class AlertService(
                 return
             }
 
+            val blockedShips = blockedShipDao.getAllBlockedShipsList()
+            val blockedMmsis = blockedShips.map { it.mmsi }.filter { it > 0 }.toSet()
+            val blockedImos = blockedShips.mapNotNull { it.imo }.filter { it > 0 }.toSet()
+
             for (ship in nearbyShips) {
-                checkShipLocationAlert(ship, currentLocation, radiusKm)
+                checkShipLocationAlert(ship, currentLocation, radiusKm, blockedMmsis, blockedImos)
             }
 
             Log.d(TAG, "Completed location-based alert check")
@@ -143,11 +148,13 @@ class AlertService(
     private suspend fun checkShipLocationAlert(
         ship: NearbyShip,
         currentLocation: Pair<Double, Double>,
-        radiusKm: Double
+        radiusKm: Double,
+        blockedMmsis: Set<Long>,
+        blockedImos: Set<Long>
     ) {
         try {
             // Check if ship is blocked
-            if (blockedShipDao.isShipBlocked(ship.mmsi)) {
+            if (ShipMatching.isBlocked(ship.mmsi, ship.imo ?: 0L, blockedMmsis, blockedImos)) {
                 Log.d(TAG, "Ship ${ship.mmsi} is blocked, skipping alert")
                 return
             }
@@ -169,7 +176,9 @@ class AlertService(
             }
 
             // Find port calls for this ship in the database
-            val portCall = PortCallUtils.findNearestPortCallToCurrentTime(ship.mmsi, portCallDao)
+            val portCall = PortCallUtils.findNearestPortCallToCurrentTime(
+                ship.mmsi, ship.imo ?: 0L, portCallDao
+            )
 
             if (portCall != null) {
                 // Handle case where port call is found

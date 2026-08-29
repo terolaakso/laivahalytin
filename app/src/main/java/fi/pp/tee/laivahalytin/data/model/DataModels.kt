@@ -55,6 +55,7 @@ data class NearbyShip(
     val name: String,
     val destination: String? = null,
     val shipType: Int? = null,
+    val imo: Long? = null,
     val latitude: Double,
     val longitude: Double,
     val lastUpdated: Date,
@@ -80,6 +81,7 @@ data class PortCall(
     @PrimaryKey val id: String,
     val portId: String,
     val mmsi: Long,
+    val imoLloyds: Long = 0,
     val shipName: String,
     val eventType: String, // "arrival", "departure" or "proximity"
     val estimatedTime: Date?,
@@ -112,8 +114,9 @@ data class AlertHistory(
  * Can represent both past alerts and future potential alerts
  */
 data class AlertDisplayItem(
-    val id: String, // AlertHistory.id for past alerts, PortCall.id for future alerts  
+    val id: String, // AlertHistory.id for past alerts, PortCall.id for future alerts
     val mmsi: Long,
+    val imo: Long = 0,
     val shipName: String,
     val portId: String,
     val portName: String,
@@ -137,12 +140,17 @@ data class AlertDisplayItem(
  */
 @Entity(
     tableName = "blocked_ships",
-    indices = [Index(value = ["mmsi"], unique = true)]
+    indices = [
+        Index(value = ["mmsi"]),
+        Index(value = ["imo"])
+    ]
 )
 data class BlockedShip(
-    @PrimaryKey val mmsi: Long,
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val mmsi: Long,
     val shipName: String,
-    val blockedAt: Date
+    val blockedAt: Date,
+    val imo: Long? = null
 )
 
 /**
@@ -150,6 +158,7 @@ data class BlockedShip(
  */
 data class NearbyShipItem(
     val mmsi: Long,
+    val imo: Long = 0,
     val name: String, // Ship name if available, otherwise "Alus {MMSI}"
     val distance: Double, // Distance in kilometers
     val latitude: Double,

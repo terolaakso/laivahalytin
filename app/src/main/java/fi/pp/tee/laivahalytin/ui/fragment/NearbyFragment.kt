@@ -45,8 +45,8 @@ class NearbyFragment : Fragment() {
 
     private fun setupRecyclerView() {
         nearbyShipsAdapter = NearbyShipsAdapter(
-            onBlockToggle = { mmsi, isBlocked ->
-                viewModel.toggleShipBlock(mmsi, isBlocked)
+            onBlockToggle = { mmsi, imo, isBlocked ->
+                viewModel.toggleShipBlock(mmsi, imo, isBlocked)
             },
             onShipSelected = { ship ->
                 showShipSelectionDialog(ship)
@@ -76,6 +76,11 @@ class NearbyFragment : Fragment() {
             updateEmptyState()
         }
 
+        viewModel.isLocating.observe(viewLifecycleOwner) {
+            updateOverlayVisibility()
+            updateEmptyState()
+        }
+
         viewModel.errorMessage.observe(viewLifecycleOwner) { errorMessage ->
             errorMessage?.let {
                 Snackbar.make(binding.root, it, Snackbar.LENGTH_LONG)
@@ -94,13 +99,13 @@ class NearbyFragment : Fragment() {
     }
 
     private fun updateOverlayVisibility() {
-        val busy = viewModel.isRefreshing.value == true
+        val busy = viewModel.isRefreshing.value == true || viewModel.isLocating.value == true
         binding.progressIndicatorOverlay.visibility = if (busy) View.VISIBLE else View.GONE
     }
 
     private fun updateEmptyState() {
         val isEmpty = viewModel.nearbyShips.value.isNullOrEmpty()
-        val busy = viewModel.isRefreshing.value == true
+        val busy = viewModel.isRefreshing.value == true || viewModel.isLocating.value == true
         if (isEmpty && !busy) {
             binding.textViewNoNearbyShips.visibility = View.VISIBLE
             binding.recyclerViewNearbyShips.visibility = View.GONE
