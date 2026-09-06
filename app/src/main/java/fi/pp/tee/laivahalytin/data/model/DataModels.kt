@@ -40,8 +40,8 @@ data class AppSettings(
 )
 
 /**
- * Entity representing ships currently within the alert radius
- * This table tracks ships that are nearby and includes all relevant ship data
+ * Ships from the most recent AIS area fetch. Pruned to that fetch's results on every refresh,
+ * so a row's presence means "in radius now", not "seen at some point".
  */
 @Entity(
     tableName = "nearby_ships",
@@ -110,33 +110,35 @@ data class AlertHistory(
 )
 
 /**
- * UI model for displaying alerts in the alerts list
- * Can represent both past alerts and future potential alerts
+ * A row in the Ships tab. [alertTime] is the display-only offset applied to the event time by
+ * ShipsViewModel — it labels and sorts the row and never triggers a notification.
+ * The prev/next port fields are populated per event type: prev for arrivals, next for departures.
  */
 data class AlertDisplayItem(
-    val id: String, // AlertHistory.id for past alerts, PortCall.id for future alerts
+    val id: String,
     val mmsi: Long,
     val imo: Long = 0,
     val shipName: String,
     val portId: String,
     val portName: String,
-    val portCountry: String? = null, // Country of the current port
+    val portCountry: String? = null,
     val eventType: String, // "arrival" or "departure"
-    val alertTime: Date?, // When alert was/will be triggered (null for future alerts)
-    val estimatedEventTime: Date?, // When ship arrival/departure is estimated
-    val actualEventTime: Date?, // When ship actually arrived/departed (if known)
+    val alertTime: Date?,
+    val estimatedEventTime: Date?,
+    val actualEventTime: Date?,
     val isBlocked: Boolean = false,
-    val prevPortId: String? = null, // Previous port ID for arriving ships
-    val prevPortName: String? = null, // Previous port name for arriving ships
-    val prevPortCountry: String? = null, // Previous port country for arriving ships
-    val nextPortId: String? = null, // Next port ID for departing ships
-    val nextPortName: String? = null, // Next port name for departing ships
-    val nextPortCountry: String? = null, // Next port country for departing ships
+    val prevPortId: String? = null,
+    val prevPortName: String? = null,
+    val prevPortCountry: String? = null,
+    val nextPortId: String? = null,
+    val nextPortName: String? = null,
+    val nextPortCountry: String? = null,
     val isNextAlert: Boolean = false // The soonest future alert at the moment the list was emitted
 )
 
 /**
- * Entity for tracking blocked ships
+ * A block is keyed by a surrogate id, not by MMSI: port calls report mmsi 0 for IMO-only ships,
+ * so several distinct ships share that value and each still needs its own row.
  */
 @Entity(
     tableName = "blocked_ships",
@@ -154,18 +156,18 @@ data class BlockedShip(
 )
 
 /**
- * UI model for displaying nearby ships
+ * A row in the Nearby tab. The port-call fields are null for ships with no matching port call;
+ * [destination] is the raw AIS string those rows fall back to.
  */
 data class NearbyShipItem(
     val mmsi: Long,
     val imo: Long = 0,
     val name: String, // Ship name if available, otherwise "Alus {MMSI}"
-    val distance: Double, // Distance in kilometers
+    val distance: Double, // Kilometres from the reference position this list was sorted against
     val latitude: Double,
     val longitude: Double,
     val lastUpdated: Date,
     val isBlocked: Boolean = false,
-    // Port call information
     val portCallId: String? = null,
     val currentPortName: String? = null,
     val currentPortCountry: String? = null,
@@ -174,6 +176,5 @@ data class NearbyShipItem(
     val prevPortCountry: String? = null,
     val nextPortName: String? = null,
     val nextPortCountry: String? = null,
-    // Ship metadata information (for ships without port calls)
-    val destination: String? = null // Ship's destination from metadata
+    val destination: String? = null
 )

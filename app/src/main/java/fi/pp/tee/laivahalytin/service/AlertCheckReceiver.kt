@@ -10,12 +10,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /**
- * BroadcastReceiver that handles alarm-triggered alert checks
- * Similar to how alarm clock apps wake up and trigger alarms
- *
- * Handles two separate polling actions:
- * - ACTION_CHECK_PORT_CALLS: Polls port calls (fixed 30-min interval)
- * - ACTION_CHECK_NEARBY_SHIPS: Polls nearby ships (configurable interval)
+ * Runs one poll per alarm firing and re-arms the alarm that woke it. The action carried by the
+ * intent selects which of the two chains — port calls or nearby ships — this firing belongs to,
+ * so the other one's schedule is left untouched.
  */
 class AlertCheckReceiver : BroadcastReceiver() {
 
@@ -29,7 +26,6 @@ class AlertCheckReceiver : BroadcastReceiver() {
         val action = intent.action
         Log.i(TAG, "Alarm-triggered action received: $action")
 
-        // Use goAsync() to allow background work in receiver
         val pendingResult = goAsync()
 
         CoroutineScope(Dispatchers.IO).launch {
@@ -43,7 +39,6 @@ class AlertCheckReceiver : BroadcastReceiver() {
 
                 val app = context.applicationContext as LaivahalytinApplication
 
-                // Check if notifications are enabled before proceeding
                 val appSettings = app.database.appSettingsDao().getAppSettings()
                 if (appSettings?.notificationsEnabled != true) {
                     Log.d(TAG, "Notifications disabled in settings, stopping alarm cycle")
@@ -51,7 +46,6 @@ class AlertCheckReceiver : BroadcastReceiver() {
                     return@launch
                 }
 
-                // Handle the specific polling action
                 when (action) {
                     ACTION_CHECK_PORT_CALLS -> {
                         Log.d(TAG, "Processing port calls polling")

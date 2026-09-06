@@ -20,10 +20,11 @@ class PortSettingsFragment : Fragment() {
 
     private val viewModel: PortSettingsViewModel by viewModels()
 
-    // Store text watchers to prevent leaks
+    // Held so onDestroyView can detach them; order matches the fields they were attached to.
     private val textWatchers = mutableListOf<TextWatcher>()
 
-    // Flag to prevent infinite loops when updating UI
+    // Suppresses the watchers while updateUI writes to the fields, so a programmatic write
+    // doesn't loop back into the ViewModel as if the user had typed it.
     private var isUpdatingUI = false
 
     private val portId: String by lazy {
@@ -51,7 +52,6 @@ class PortSettingsFragment : Fragment() {
         setupControls()
         observeViewModel()
 
-        // Load settings for this port
         viewModel.loadPortSettings(portId)
     }
 
@@ -71,19 +71,17 @@ class PortSettingsFragment : Fragment() {
     }
 
     private fun setupControls() {
-        // Arrival time offset inputs
         val arrivalHoursWatcher = createTextWatcher { updateArrivalTimeOffset() }
         val arrivalMinutesWatcher = createTextWatcher { updateArrivalTimeOffset() }
         binding.editTextArrivalHours.addTextChangedListener(arrivalHoursWatcher)
         binding.editTextArrivalMinutes.addTextChangedListener(arrivalMinutesWatcher)
 
-        // Departure time offset inputs
         val departureHoursWatcher = createTextWatcher { updateDepartureTimeOffset() }
         val departureMinutesWatcher = createTextWatcher { updateDepartureTimeOffset() }
         binding.editTextDepartureHours.addTextChangedListener(departureHoursWatcher)
         binding.editTextDepartureMinutes.addTextChangedListener(departureMinutesWatcher)
 
-        // Departure timing toggle buttons
+        // The before/after choice is part of the offset, so re-derive it on toggle too.
         binding.toggleGroupDepartureTiming.addOnButtonCheckedListener { _, checkedId, isChecked ->
             if (isChecked) {
                 updateDepartureTimeOffset()
@@ -96,7 +94,6 @@ class PortSettingsFragment : Fragment() {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
-                // Only trigger action if we're not currently updating the UI
                 if (!isUpdatingUI) {
                     action()
                 }
@@ -113,7 +110,6 @@ class PortSettingsFragment : Fragment() {
             if (settings != null && !isUpdatingUI) {
                 Log.d("PortSettingsFragment", "New settings received, updating UI")
                 updateUI(settings)
-                // Ensure loading is hidden when settings are received
                 binding.progressBar.visibility = View.GONE
             }
         }
@@ -154,7 +150,8 @@ class PortSettingsFragment : Fragment() {
         binding.editTextArrivalHours.setText(settings.arrivalTimeOffsetHours.toString())
         binding.editTextArrivalMinutes.setText(settings.arrivalTimeOffsetMinutes.toString())
 
-        // Calculate departure settings from the stored values
+        // Storage keeps a signed offset; the UI splits it into a magnitude plus a before/after
+        // toggle, so unpack the sign here and re-apply it in updateDepartureTimeOffset.
         val totalDepartureMinutes = settings.departureTimeOffsetHours * 60 + settings.departureTimeOffsetMinutes
         val isBeforeDeparture = totalDepartureMinutes < 0
         val absMinutes = kotlin.math.abs(totalDepartureMinutes)
@@ -213,13 +210,11 @@ class PortSettingsFragment : Fragment() {
                 val hours = hoursText.toInt()
                 val minutes = minutesText.toInt()
 
-                // Validate input ranges for positive values
                 if (hours >= 0 && hours <= 48 && minutes >= 0 && minutes < 60) {
-                    // Calculate total minutes and apply sign based on toggle
                     val totalMinutes = hours * 60 + minutes
                     val isBeforeDeparture = binding.buttonBeforeDeparture.isChecked
 
-                    // Convert to the storage format (negative for before, positive for after)
+                    // Storage format: negative for before departure, positive for after.
                     val signedTotalMinutes = if (isBeforeDeparture) -totalMinutes else totalMinutes
                     val storedHours = signedTotalMinutes / 60
                     val storedMinutes = signedTotalMinutes % 60
@@ -247,7 +242,6 @@ class PortSettingsFragment : Fragment() {
     }
 
     override fun onDestroyView() {
-        // Clear text watchers to prevent memory leaks
         binding.editTextArrivalHours.removeTextChangedListener(textWatchers.getOrNull(0))
         binding.editTextArrivalMinutes.removeTextChangedListener(textWatchers.getOrNull(1))
         binding.editTextDepartureHours.removeTextChangedListener(textWatchers.getOrNull(2))

@@ -115,7 +115,6 @@ class PortsFragment : Fragment() {
             countryAdapter.addAll(countries)
             countryAdapter.notifyDataSetChanged()
             
-            // Set default country if needed
             viewModel.setDefaultCountryIfNeeded(countries)
         }
         

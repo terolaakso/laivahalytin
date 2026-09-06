@@ -54,18 +54,16 @@ class AppSettingsViewModel(application: Application) : AndroidViewModel(applicat
             try {
                 var settings = appSettingsDao.getAppSettings()
                 if (settings == null) {
-                    // Create default settings if none exist
                     settings = AppSettings()
                     appSettingsDao.insertAppSettings(settings)
                 }
                 _currentSettings.value = settings!!
 
-                // Load selected ship details if one is selected
                 settings?.selectedShipMmsi?.let { mmsi ->
                     loadSelectedShip(mmsi)
                 }
             } catch (e: Exception) {
-                // If there's an error, use default settings
+                // Defaults keep the settings screen usable rather than leaving controls blank.
                 _currentSettings.value = AppSettings()
             } finally {
                 _isLoading.value = false
@@ -102,24 +100,22 @@ class AppSettingsViewModel(application: Application) : AndroidViewModel(applicat
     fun updateAlertDistance(distanceKm: Double) {
         _currentSettings.value?.let { current ->
             val updated = current.copy(alertDistanceKm = distanceKm)
-            // Update UI state immediately
+            // The controls read from _currentSettings, so publish before the async write to
+            // keep typing responsive; the DB round-trip would otherwise fight the text watcher.
             _currentSettings.value = updated
-            // Save to database asynchronously
             saveSettingsToDatabase(updated)
         }
     }
 
     fun setUseShipAsLocation(useShip: Boolean) {
         _currentSettings.value?.let { current ->
-            // If disabling ship location, clear selected ship
+            // Leaving a selected MMSI behind when the mode is off would silently reinstate that
+            // ship as the location the next time the switch is flipped on.
             val mmsi = if (useShip) current.selectedShipMmsi else null
             val updated = current.copy(useShipAsLocation = useShip, selectedShipMmsi = mmsi)
-            // Update UI state immediately
             _currentSettings.value = updated
-            // Save to database asynchronously
             saveSettingsToDatabase(updated)
 
-            // Clear selected ship if disabling
             if (!useShip) {
                 _selectedShip.value = null
             }
@@ -129,12 +125,9 @@ class AppSettingsViewModel(application: Application) : AndroidViewModel(applicat
     fun setSelectedShipMmsi(mmsi: Long?) {
         _currentSettings.value?.let { current ->
             val updated = current.copy(selectedShipMmsi = mmsi)
-            // Update UI state immediately
             _currentSettings.value = updated
-            // Save to database asynchronously
             saveSettingsToDatabase(updated)
 
-            // Load ship details
             if (mmsi != null) {
                 loadSelectedShip(mmsi)
             } else {
@@ -153,8 +146,8 @@ class AppSettingsViewModel(application: Application) : AndroidViewModel(applicat
             try {
                 appSettingsDao.updateAppSettings(settings)
             } catch (e: Exception) {
-                // Handle error silently or log it
-                // If database save fails, we could revert _currentSettings.value here
+                // Swallowed: _currentSettings already shows the new value, and the LiveData
+                // observer re-syncs the UI from the database on the next emission.
             }
         }
     }

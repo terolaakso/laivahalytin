@@ -44,7 +44,6 @@ class MainActivity : AppCompatActivity() {
                 Snackbar.LENGTH_LONG
             ).show()
         } else {
-            // If location permission was granted, check for background location permission
             checkBackgroundLocationPermission()
         }
 
@@ -124,23 +123,23 @@ class MainActivity : AppCompatActivity() {
         if (permissionsToRequest.isNotEmpty()) {
             requestPermissionLauncher.launch(permissionsToRequest.toTypedArray())
         } else {
-            // If basic permissions are already granted, check background location
             checkBackgroundLocationPermission()
         }
     }
 
+    /**
+     * Background location is a separate permission from Android 10 on, and the system only
+     * grants it once foreground location is already held — hence the nesting, and the
+     * explanation dialog before the request, since the user must pick "Salli aina" in Settings.
+     */
     private fun checkBackgroundLocationPermission() {
-        // Only request background location permission on Android 10+ (API 29+)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            // First check if we already have fine location permission
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
                 == PackageManager.PERMISSION_GRANTED
             ) {
-                // Check if we need background location permission
                 if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION)
                     != PackageManager.PERMISSION_GRANTED
                 ) {
-                    // Show explanation before requesting background location
                     showBackgroundLocationExplanation()
                 }
             }
@@ -164,9 +163,6 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    /**
-     * Check if all necessary permissions are granted for optimal app functionality
-     */
     fun hasAllOptimalPermissions(): Boolean {
         val hasLocation = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         
@@ -185,9 +181,6 @@ class MainActivity : AppCompatActivity() {
         return hasLocation && hasNotifications && hasBackgroundLocation
     }
 
-    /**
-     * Check if minimum required permissions are granted
-     */
     fun hasMinimumPermissions(): Boolean {
         val hasLocation = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         
@@ -200,9 +193,7 @@ class MainActivity : AppCompatActivity() {
         return hasLocation && hasNotifications
     }
 
-    /**
-     * Manually trigger background location permission check (can be called from Settings)
-     */
+    /** Entry point for [SettingsFragment], which has no permission launcher of its own. */
     fun requestBackgroundLocationIfNeeded() {
         checkBackgroundLocationPermission()
     }

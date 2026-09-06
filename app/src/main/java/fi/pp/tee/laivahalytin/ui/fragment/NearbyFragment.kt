@@ -92,7 +92,6 @@ class NearbyFragment : Fragment() {
             }
         }
 
-        // Update adapter when selected ship changes
         viewModel.selectedShipMmsi.observe(viewLifecycleOwner) { selectedMmsi ->
             nearbyShipsAdapter.setSelectedShip(selectedMmsi)
         }
@@ -115,21 +114,16 @@ class NearbyFragment : Fragment() {
         }
     }
 
-    /**
-     * Show dialog asking user to confirm ship selection as location
-     */
     private fun showShipSelectionDialog(ship: NearbyShipItem) {
         val dialogBinding = DialogSelectShipLocationBinding.inflate(
             LayoutInflater.from(requireContext())
         )
 
-        // Fill in the ship information
         dialogBinding.apply {
             textViewShipNameDialog.text = ship.name
             textViewMmsiDialog.text = "MMSI: ${ship.mmsi}"
             textViewDistanceDialog.text = "${getString(R.string.distance)}: ${distanceFormat.format(ship.distance)}"
 
-            // Show port info if available
             if (ship.currentPortName != null && ship.eventType != null) {
                 val portDisplay = formatPortDisplay(ship)
                 textViewPortInfoDialog.text = portDisplay

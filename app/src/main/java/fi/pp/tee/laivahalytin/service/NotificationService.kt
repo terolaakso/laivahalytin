@@ -23,9 +23,7 @@ class NotificationService(
     private val notificationManager =
         context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
-    /**
-     * Resolve port name from port ID, falling back to port ID if not found
-     */
+    /** Falls back to the raw LOCODE when the port is not in the local table. */
     private suspend fun resolvePortName(portId: String): String {
         return try {
             val port = portDao.getPort(portId)
@@ -37,7 +35,8 @@ class NotificationService(
     }
 
     suspend fun showShipAlert(portCall: PortCall, distanceKm: Double?) {
-        // Check if notifications are enabled in app settings
+        // Last gate before posting: an alarm already in flight can outlive the switch being
+        // turned off, so the setting is re-read here rather than trusted from the caller.
         val appSettings = appSettingsDao.getAppSettings()
         if (appSettings?.notificationsEnabled != true) {
             Log.d("NotificationService", "Notifications disabled in settings, skipping notification")
@@ -87,7 +86,7 @@ class NotificationService(
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setAutoCancel(true)
                 .setContentIntent(pendingIntent)
-                .setVibrate(longArrayOf(0, 300, 200, 300)) // Vibration pattern
+                .setVibrate(longArrayOf(0, 300, 200, 300))
                 .build()
 
         notificationManager.notify(portCall.id.hashCode(), notification)

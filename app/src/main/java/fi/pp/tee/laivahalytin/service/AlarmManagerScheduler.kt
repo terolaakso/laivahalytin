@@ -9,12 +9,9 @@ import android.util.Log
 import java.util.Calendar
 
 /**
- * Uses AlarmManager for more reliable background execution,
- * similar to how alarm clock apps work
- *
- * Manages two separate polling schedules:
- * - Port calls: Fixed 30-minute interval
- * - Nearby ships: Configurable interval (from app settings)
+ * One-shot exact alarms, re-armed by [AlertCheckReceiver] after each firing. Port calls and
+ * nearby ships are scheduled under separate request codes so either chain can be cancelled
+ * without disturbing the other.
  */
 class AlarmManagerScheduler(private val context: Context) {
 
@@ -28,10 +25,6 @@ class AlarmManagerScheduler(private val context: Context) {
 
     private val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
-    /**
-     * Schedule port calls polling using AlarmManager with fixed 30-minute interval
-     * This bypasses most Android background restrictions
-     */
     fun schedulePortCallsPolling() {
         val intent = Intent(context, AlertCheckReceiver::class.java).apply {
             action = AlertCheckReceiver.ACTION_CHECK_PORT_CALLS
@@ -62,7 +55,6 @@ class AlarmManagerScheduler(private val context: Context) {
             )
         } catch (e: SecurityException) {
             Log.w(TAG, "Cannot schedule exact alarm, falling back to inexact: ${e.message}")
-            // Fallback to inexact alarm if exact alarms are restricted
             alarmManager.set(
                 AlarmManager.RTC_WAKEUP,
                 nextCheckTime,
@@ -71,9 +63,6 @@ class AlarmManagerScheduler(private val context: Context) {
         }
     }
 
-    /**
-     * Schedule nearby ships polling using AlarmManager with fixed 5-minute interval
-     */
     fun scheduleNearbyShipsPolling() {
         val intent = Intent(context, AlertCheckReceiver::class.java).apply {
             action = AlertCheckReceiver.ACTION_CHECK_NEARBY_SHIPS
@@ -104,7 +93,6 @@ class AlarmManagerScheduler(private val context: Context) {
             )
         } catch (e: SecurityException) {
             Log.w(TAG, "Cannot schedule exact alarm, falling back to inexact: ${e.message}")
-            // Fallback to inexact alarm if exact alarms are restricted
             alarmManager.set(
                 AlarmManager.RTC_WAKEUP,
                 nextCheckTime,
@@ -113,18 +101,11 @@ class AlarmManagerScheduler(private val context: Context) {
         }
     }
 
-    /**
-     * Schedule the next alert check (legacy method for backwards compatibility)
-     * Schedules both port calls and nearby ships polling
-     */
     fun scheduleNextAlertCheck() {
         schedulePortCallsPolling()
         scheduleNearbyShipsPolling()
     }
 
-    /**
-     * Check if we can schedule exact alarms (Android 12+)
-     */
     fun canScheduleExactAlarms(): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             alarmManager.canScheduleExactAlarms()
@@ -133,17 +114,11 @@ class AlarmManagerScheduler(private val context: Context) {
         }
     }
 
-    /**
-     * Cancel any existing scheduled alert checks
-     */
     fun cancelAlertChecks() {
         cancelPortCallsPolling()
         cancelNearbyShipsPolling()
     }
 
-    /**
-     * Cancel port calls polling
-     */
     fun cancelPortCallsPolling() {
         val intent = Intent(context, AlertCheckReceiver::class.java).apply {
             action = AlertCheckReceiver.ACTION_CHECK_PORT_CALLS
@@ -158,9 +133,6 @@ class AlarmManagerScheduler(private val context: Context) {
         Log.d(TAG, "Cancelled port calls polling")
     }
 
-    /**
-     * Cancel nearby ships polling
-     */
     fun cancelNearbyShipsPolling() {
         val intent = Intent(context, AlertCheckReceiver::class.java).apply {
             action = AlertCheckReceiver.ACTION_CHECK_NEARBY_SHIPS

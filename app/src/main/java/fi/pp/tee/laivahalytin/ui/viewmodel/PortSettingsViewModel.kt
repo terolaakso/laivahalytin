@@ -30,7 +30,7 @@ class PortSettingsViewModel(application: Application) : AndroidViewModel(applica
     private val _isLoading = MutableLiveData<Boolean>(false)
     val isLoading: LiveData<Boolean> = _isLoading
 
-    // Debounce job for saving settings
+    // Cancelled and restarted on every keystroke so a partially-typed offset is never saved.
     private var saveJob: Job? = null
 
     private var currentPortId: String = ""

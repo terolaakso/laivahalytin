@@ -34,7 +34,6 @@ class ShipsViewModel(application: Application) : AndroidViewModel(application) {
 
     val isFetching: LiveData<Boolean> = portRepository.isFetchingPortCalls.asLiveData()
 
-    // LiveData sources
     private val allPortCalls = portCallDao.getAllPortCalls()
     private val allPorts = portDao.getAllPorts()
     private val selectedPorts = portDao.getSelectedPorts()
@@ -46,7 +45,6 @@ class ShipsViewModel(application: Application) : AndroidViewModel(application) {
     private val nextAlertTick = MutableLiveData<Long>(0L)
 
     init {
-        // Combine past alerts and future potential alerts
         _shipsDisplayItems.addSource(allPortCalls) { combineSources() }
         _shipsDisplayItems.addSource(allPorts) { combineSources() }
         _shipsDisplayItems.addSource(selectedPorts) { combineSources() }
@@ -71,7 +69,7 @@ class ShipsViewModel(application: Application) : AndroidViewModel(application) {
         val blockedImoSet = blockedShipsList.mapNotNull { it.imo }.filter { it > 0 }.toSet()
 
         viewModelScope.launch {
-            // Time range: 24 hours ago to 24 hours in the future
+            // Mirrors the ±24 h window the port-call API is queried with.
             val timeRangeStart = Date(System.currentTimeMillis() - TimeUnit.HOURS.toMillis(24))
             val timeRangeEnd = Date(System.currentTimeMillis() + TimeUnit.HOURS.toMillis(24))
 
@@ -82,7 +80,8 @@ class ShipsViewModel(application: Application) : AndroidViewModel(application) {
             Log.d("ShipsViewModel", "Selected ports: $selectedPortIds")
             Log.d("ShipsViewModel", "Port calls count: ${portCallsList.size}")
 
-            // Add past port activity (actual events) for selected ports
+            // Actual time wins over estimated: once an event has happened, that is when it
+            // happened, and the row must be placed in the window by that time.
             val displayedPortCalls = portCallsList.filter { portCall ->
                 selectedPortIds.contains(portCall.portId) && (portCall.actualTime
                     ?: portCall.estimatedTime)?.after(timeRangeStart) == true && (portCall.actualTime
@@ -98,10 +97,8 @@ class ShipsViewModel(application: Application) : AndroidViewModel(application) {
                 val eventTime = portCall.actualTime ?: portCall.estimatedTime
 
                 if (eventTime != null) {
-                    // Calculate the alert time on current settings
                     val calculatedAlertTime = calculateAlertTime(portCall)
-                    
-                    // Resolve previous and next port names and countries from IDs
+
                     val prevPort = portCall.prevPort?.let { portsMap[it] }
                     val nextPort = portCall.nextPort?.let { portsMap[it] }
 
@@ -132,10 +129,9 @@ class ShipsViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
 
-            // Log summary of what was added
             Log.d("ShipsViewModel", "Added items: ${displayItems.size}")
 
-            // Sort by alert time
+            // Rows without an alert time sort to the very top rather than being dropped.
             val sortedItems = displayItems.sortedBy { it.alertTime ?: Date(0) }
 
             // Mark the soonest future alert so the adapter can highlight it without

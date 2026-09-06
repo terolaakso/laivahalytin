@@ -84,7 +84,6 @@ class PortSelectionViewModel(application: Application) : AndroidViewModel(applic
             if (countries.contains("Finland")) {
                 _selectedCountry.value = "Finland"
             } else {
-                // If Finland is not available, select the first country alphabetically
                 _selectedCountry.value = countries.sorted().first()
             }
         }

@@ -50,12 +50,12 @@ class ShipRepository(
     }
 
     /**
-     * Generate time range for AIS location queries (last 30 minutes)
-     * @return Pair of (fromTime, toTime) as epoch milliseconds for API
+     * The 30-minute lookback the AIS location endpoint is queried with, as (from, to) epoch
+     * milliseconds. Wide enough to catch a ship whose last position report is a few minutes old.
      */
     private fun getRecentTimeRange(): Pair<Long, Long> {
         val now = java.time.Instant.now()
-        val fromTime = now.minusSeconds(30 * 60) // -30 minutes
+        val fromTime = now.minusSeconds(30 * 60)
         return Pair(fromTime.toEpochMilli(), now.toEpochMilli())
     }
 
@@ -101,13 +101,13 @@ class ShipRepository(
                 val ships =
                     shipFeatures.filter { ship ->
                         ship.geometry.coordinates.size >= 2 &&
-                        // Keep ship if it meets minimum speed OR if it's the selected ship (used as location)
                         ((ship.properties.sog ?: 0.0) >= MINIMUM_SPEED || ship.properties.mmsi == selectedShipMmsi)
                     }.map { feature ->
                             val now = Date()
                             val mmsi = feature.properties.mmsi
 
-                            // Try to get ship metadata from existing port call data, then API if needed
+                            // Port calls first: already local, and free compared to a per-ship
+                            // metadata request for every hit in the radius.
                             val meta = getShipMetadataFromPortCalls(mmsi)
                                 ?: fetchShipMetadataFromApi(mmsi)
                                 ?: ShipMeta("", null, null)
@@ -195,12 +195,10 @@ class ShipRepository(
                     "Successfully parsed ${shipFeatures.size} ship location(s) for MMSI $mmsi from API response"
                 )
 
-                // Find the ship with matching MMSI
                 val targetShip = shipFeatures.find { it.properties.mmsi == mmsi && it.geometry.coordinates.size >= 2 }
                 if (targetShip != null) {
                     val now = Date()
 
-                    // Try to get ship metadata from existing port call data, then API if needed
                     val meta = getShipMetadataFromPortCalls(mmsi)
                         ?: fetchShipMetadataFromApi(mmsi)
                         ?: ShipMeta("", null, null)
@@ -262,16 +260,13 @@ class ShipRepository(
 
     private data class ShipMeta(val name: String, val destination: String?, val imo: Long?)
 
-    /**
-     * Try to get ship name, destination and IMO from existing port call data
-     */
     private suspend fun getShipMetadataFromPortCalls(mmsi: Long): ShipMeta? {
         return try {
             val portCalls = portCallDao.getPortCallsByMmsi(mmsi)
-            // Get the most recent port call with a non-empty ship name
+            // The DAO orders by estimatedTime DESC, so the first named hit is the most recent.
             val portCall = portCalls.firstOrNull { it.shipName.isNotBlank() }
             if (portCall != null) {
-                // We don't have destination in port calls, so return null for destination
+                // Port calls carry no destination; the caller falls back to the AIS metadata.
                 ShipMeta(portCall.shipName, null, portCall.imoLloyds.takeIf { it > 0 })
             } else {
                 null
@@ -282,9 +277,6 @@ class ShipRepository(
         }
     }
 
-    /**
-     * Try to fetch ship name, destination and IMO from API metadata
-     */
     private suspend fun fetchShipMetadataFromApi(mmsi: Long): ShipMeta? {
         return try {
             Log.d("ShipRepository", "Fetching ship metadata from API for MMSI $mmsi")

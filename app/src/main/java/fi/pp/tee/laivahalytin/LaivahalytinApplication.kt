@@ -30,7 +30,6 @@ class LaivahalytinApplication : Application() {
         const val DIGITRAFFIC_BASE_URL = "https://meri.digitraffic.fi/"
     }
 
-    // Database
     val database by lazy {
         Room.databaseBuilder(
             applicationContext, AppDatabase::class.java, "laivahalytin_database"
@@ -38,7 +37,6 @@ class LaivahalytinApplication : Application() {
             .fallbackToDestructiveMigration(true).build()
     }
 
-    // API Service
     val apiService by lazy {
         val logging = HttpLoggingInterceptor { message ->
             Log.d("DigitrafficAPI", message)
@@ -70,7 +68,6 @@ class LaivahalytinApplication : Application() {
             .create(DigitrafficApiService::class.java)
     }
 
-    // Repositories
     val portRepository by lazy {
         PortRepository(
             portDao = database.portDao(),
@@ -90,7 +87,6 @@ class LaivahalytinApplication : Application() {
         )
     }
 
-    // Alert Service
     val alertService by lazy {
         AlertService(
             context = this,
@@ -119,7 +115,6 @@ class LaivahalytinApplication : Application() {
                 val appSettingsDao = database.appSettingsDao()
                 var settings = appSettingsDao.getAppSettings()
                 if (settings == null) {
-                    // Create default settings if none exist
                     settings = AppSettings()
                     appSettingsDao.insertAppSettings(settings)
                     Log.d("LaivahalytinApp", "Default app settings created")
@@ -132,10 +127,6 @@ class LaivahalytinApplication : Application() {
         }
     }
 
-    /**
-     * Schedule alerts using AlarmManager - the most reliable method for time-critical tasks
-     * Only schedules if notifications are enabled
-     */
     private fun scheduleAlarmManagerAlerts() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
@@ -160,9 +151,6 @@ class LaivahalytinApplication : Application() {
         }
     }
 
-    /**
-     * Check if the app might be affected by background restrictions
-     */
     fun checkBackgroundRestrictions(): BackgroundStatus {
         val powerManager = getSystemService(POWER_SERVICE) as android.os.PowerManager
         val isIgnoringBatteryOptimizations =
@@ -172,7 +160,6 @@ class LaivahalytinApplication : Application() {
             return BackgroundStatus.BATTERY_OPTIMIZATION_ENABLED
         }
 
-        // Check if AlarmManager can schedule exact alarms
         val scheduler = AlarmManagerScheduler(this)
         return if (scheduler.canScheduleExactAlarms()) {
             BackgroundStatus.OK
@@ -216,9 +203,6 @@ class LaivahalytinApplication : Application() {
         }
     }
 
-    /**
-     * Restart alarm manager alerts (useful when notifications are re-enabled)
-     */
     fun restartAlarmManagerAlerts() {
         CoroutineScope(Dispatchers.IO).launch {
             try {

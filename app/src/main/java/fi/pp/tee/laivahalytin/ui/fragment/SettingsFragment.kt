@@ -33,7 +33,8 @@ class SettingsFragment : Fragment() {
 
     private val viewModel: AppSettingsViewModel by viewModels()
 
-    // Flag to prevent infinite loops when updating UI
+    // Suppresses the control listeners while updateUI writes to them, so a programmatic
+    // write doesn't loop back into the ViewModel as if the user had made it.
     private var isUpdatingUI = false
 
     override fun onCreateView(
@@ -56,7 +57,7 @@ class SettingsFragment : Fragment() {
 
     override fun onResume() {
         super.onResume()
-        // Update permission status when returning to the fragment
+        // Permissions and battery settings can be changed outside the app, so re-read on return.
         updatePermissionStatus()
         updateAlarmManagerStatus()
     }
@@ -81,7 +82,6 @@ class SettingsFragment : Fragment() {
 
         binding.editTextAlertDistance.setText(settings.alertDistanceKm.toString())
 
-        // Update location mode status
         updateLocationModeStatus(settings.useShipAsLocation)
 
         isUpdatingUI = false
@@ -118,19 +118,16 @@ class SettingsFragment : Fragment() {
             }
         }
 
-        // Use ship as location switch
         binding.switchUseShipAsLocation.setOnCheckedChangeListener { _, isChecked ->
             if (!isUpdatingUI) {
                 viewModel.setUseShipAsLocation(isChecked)
             }
         }
 
-        // Clear selected ship button
         binding.buttonClearSelectedShip.setOnClickListener {
             viewModel.clearSelectedShip()
         }
 
-        // Distance input handler
         binding.editTextAlertDistance.addTextChangedListener(createDistanceWatcher())
     }
 
@@ -173,7 +170,6 @@ class SettingsFragment : Fragment() {
             requestBackgroundLocationPermission()
         }
 
-        // Battery optimization button
         binding.buttonBatteryOptimization.setOnClickListener {
             showBatteryOptimizationDialog()
         }
@@ -235,12 +231,12 @@ class SettingsFragment : Fragment() {
             }
             startActivity(intent)
         } catch (_: Exception) {
-            // If direct intent doesn't work, open battery optimization settings
+            // Some OEM builds refuse the direct request intent; fall back to the settings
+            // screens, which are progressively less specific but always resolvable.
             try {
                 val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
                 startActivity(intent)
             } catch (_: Exception) {
-                // Fallback to app settings
                 openAppSettings()
             }
         }
@@ -270,10 +266,8 @@ class SettingsFragment : Fragment() {
             true
         }
 
-        // Clear existing permission status views
         binding.layoutPermissionStatus.removeAllViews()
 
-        // Add permission status indicators
         addPermissionStatusIndicator("📍 Sijainti", hasLocationPermission)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -284,7 +278,7 @@ class SettingsFragment : Fragment() {
             addPermissionStatusIndicator("🔔 Ilmoitukset", hasNotificationPermission)
         }
 
-        // Show/hide background location request button
+        // Android only grants background location after foreground location is already held.
         val shouldShowBackgroundButton = hasLocationPermission &&
                 !hasBackgroundLocationPermission
 
@@ -294,7 +288,6 @@ class SettingsFragment : Fragment() {
             View.GONE
         }
 
-        // Update battery optimization status
         updateBatteryOptimizationStatus()
     }
 
@@ -303,7 +296,6 @@ class SettingsFragment : Fragment() {
         val isIgnoringBatteryOptimizations =
             powerManager.isIgnoringBatteryOptimizations(requireContext().packageName)
 
-        // Add battery optimization status
         val batteryStatusText = TextView(requireContext()).apply {
             text =
                 "🔋 Akkuoptimointi: ${if (isIgnoringBatteryOptimizations) "✅ Poistettu käytöstä" else "⚠️ Käytössä (voi estää taustahälytykset)"}"
@@ -318,7 +310,6 @@ class SettingsFragment : Fragment() {
         }
         binding.layoutPermissionStatus.addView(batteryStatusText)
 
-        // Show/hide battery optimization button
         binding.buttonBatteryOptimization.visibility =
             if (!isIgnoringBatteryOptimizations) {
                 View.VISIBLE
@@ -367,7 +358,6 @@ class SettingsFragment : Fragment() {
             true
         }
 
-        // Build permission status list
         permissions.add("📍 Sijainti: ${if (hasLocationPermission) "✅ Myönnetty" else "❌ Ei myönnetty"}")
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -378,7 +368,6 @@ class SettingsFragment : Fragment() {
             permissions.add("🔔 Ilmoitukset: ${if (hasNotificationPermission) "✅ Myönnetty" else "❌ Ei myönnetty"}")
         }
 
-        // Add recommendation text if background location is missing
         var message = permissions.joinToString("\n")
         if (hasLocationPermission && !hasBackgroundLocationPermission) {
             message += "\n\n💡 Taustasijaintioikeus parantaa hälytysten luotettavuutta taustalla."
@@ -389,7 +378,6 @@ class SettingsFragment : Fragment() {
             .setMessage(message)
             .setNegativeButton("Sulje", null)
 
-        // Add action buttons based on permission status
         if (!hasLocationPermission || !hasNotificationPermission) {
             dialogBuilder.setPositiveButton("Avaa asetukset") { _, _ ->
                 openAppSettings()
@@ -411,7 +399,7 @@ class SettingsFragment : Fragment() {
     }
 
     private fun requestBackgroundLocationPermission() {
-        // Call the MainActivity method to request background location permission
+        // The permission launcher is registered on the activity, so the request goes through it.
         val mainActivity = requireActivity() as? fi.pp.tee.laivahalytin.ui.MainActivity
         mainActivity?.requestBackgroundLocationIfNeeded()
     }

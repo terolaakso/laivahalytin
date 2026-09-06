@@ -37,20 +37,19 @@ class AlertServiceTest {
 
     @Test
     fun testAlertServiceCreation() {
-        // Simple test to verify AlertService can be created
         assert(alertService != null)
     }
 
     @Test
     fun testPortSettingsIntegration() = runBlocking {
-        // Test that we can save and retrieve port settings
         val portId = "FIHEL" // Helsinki port
         val settings = PortSettings(
             portId = portId,
             arrivalTimeOffsetHours = 1,
             arrivalTimeOffsetMinutes = 30,
             departureTimeOffsetHours = 0,
-            departureTimeOffsetMinutes = -15 // 15 minutes before departure
+            // Negative means before departure — the round trip must preserve the sign.
+            departureTimeOffsetMinutes = -15
         )
 
         app.database.portSettingsDao().insertPortSettings(settings)

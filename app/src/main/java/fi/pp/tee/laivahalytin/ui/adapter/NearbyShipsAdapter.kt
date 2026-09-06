@@ -24,16 +24,16 @@ class NearbyShipsAdapter(
     fun setSelectedShip(mmsi: Long?) {
         val oldSelectedMmsi = selectedShipMmsi
         selectedShipMmsi = mmsi
-        
-        // Notify about the old selection change
+
+        // Selection lives outside NearbyShipItem, so DiffUtil cannot see it change — both the
+        // row losing the highlight and the row gaining it have to be rebound by hand.
         if (oldSelectedMmsi != null) {
             val oldPosition = currentList.indexOfFirst { it.mmsi == oldSelectedMmsi }
             if (oldPosition >= 0) {
                 notifyItemChanged(oldPosition)
             }
         }
-        
-        // Notify about the new selection change
+
         if (mmsi != null) {
             val newPosition = currentList.indexOfFirst { it.mmsi == mmsi }
             if (newPosition >= 0) {
@@ -65,7 +65,7 @@ class NearbyShipsAdapter(
                 textViewDistance.text = distanceFormat.format(item.distance)
                 textViewMmsi.text = "MMSI: ${item.mmsi}"
                 
-                // Show port information if available, otherwise show destination
+                // A matched port call is richer than the raw AIS destination string, so it wins.
                 if (item.currentPortName != null && item.eventType != null) {
                     textViewPortInfo.text = formatPortDisplay(item)
                     textViewPortInfo.visibility = android.view.View.VISIBLE
@@ -76,20 +76,17 @@ class NearbyShipsAdapter(
                     textViewPortInfo.visibility = android.view.View.GONE
                 }
                 
-                // Set the appropriate icon based on blocked status
                 val iconRes = if (item.isBlocked) {
                     fi.pp.tee.laivahalytin.R.drawable.ic_notifications_off
                 } else {
                     fi.pp.tee.laivahalytin.R.drawable.ic_notifications
                 }
                 buttonToggleBlock.setImageResource(iconRes)
-                
-                // Set click listener for the button
+
                 buttonToggleBlock.setOnClickListener {
                     onBlockToggle(item.mmsi, item.imo, !item.isBlocked)
                 }
-                
-                // Show selection indicator if this ship is selected
+
                 val isSelected = item.mmsi == selectedShipMmsi
                 if (isSelected) {
                     imageViewSelectedIndicator.visibility = android.view.View.VISIBLE
@@ -106,7 +103,6 @@ class NearbyShipsAdapter(
                     root.setStrokeWidth(0)
                 }
                 
-                // Set long-press listener for selection
                 root.setOnLongClickListener {
                     onShipSelected(item)
                     true

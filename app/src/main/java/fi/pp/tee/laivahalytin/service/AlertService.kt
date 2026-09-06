@@ -46,8 +46,8 @@ class AlertService(
     }
 
     /**
-     * Check location-based alerts for ships within configured radius (configurable interval)
-     * This method is called separately from port calls polling
+     * The only path that raises notifications. Runs on its own alarm chain, independent of
+     * port-call polling.
      */
     suspend fun checkLocationBasedAlerts(): Result<Unit> = withContext(Dispatchers.IO) {
         return@withContext try {
@@ -61,14 +61,10 @@ class AlertService(
         }
     }
 
-    /**
-     * Internal method to check location-based alerts for ships within configured radius
-     */
     private suspend fun checkLocationBasedAlertsInternal() {
         Log.d(TAG, "Starting location-based alert check")
 
         try {
-            // Get app settings to check radius configuration
             val appSettings = appSettingsDao.getAppSettings()
             if (appSettings == null) {
                 Log.d(TAG, "No app settings found, skipping location-based alerts")
@@ -77,20 +73,18 @@ class AlertService(
 
             val radiusKm = appSettings.alertDistanceKm
 
-            // Skip if radius is 0
+            // A zero radius is how the user turns proximity alerts off.
             if (radiusKm <= 0.0) {
                 Log.d(TAG, "Location-based alerts disabled (radius = $radiusKm km)")
                 return
             }
 
-            // Get current location with fresh API fetch for ship-based location
             val currentLocation = locationRepository.getCurrentLocation(background = true)
             if (currentLocation == null) {
                 Log.w(TAG, "Unable to get current location, skipping location-based alerts")
                 return
             }
 
-            // Log which location mode is active
             val locationMode =
                 if (appSettings.useShipAsLocation && appSettings.selectedShipMmsi != null) {
                     "ship (MMSI: ${appSettings.selectedShipMmsi})"
@@ -102,7 +96,6 @@ class AlertService(
                 "Using $locationMode location: ${currentLocation.first}, ${currentLocation.second}, radius: $radiusKm km"
             )
 
-            // Query ships within radius from the API
             val result = shipRepository.refreshNearbyShips(
                 currentLocation.first,
                 currentLocation.second,
@@ -142,9 +135,6 @@ class AlertService(
         }
     }
 
-    /**
-     * Check if a specific ship should trigger a location-based alert
-     */
     private suspend fun checkShipLocationAlert(
         ship: NearbyShip,
         currentLocation: Pair<Double, Double>,
@@ -153,13 +143,11 @@ class AlertService(
         blockedImos: Set<Long>
     ) {
         try {
-            // Check if ship is blocked
             if (ShipMatching.isBlocked(ship.mmsi, ship.imo ?: 0L, blockedMmsis, blockedImos)) {
                 Log.d(TAG, "Ship ${ship.mmsi} is blocked, skipping alert")
                 return
             }
 
-            // Calculate actual distance to ship
             val distanceKm = GeoUtils.calculateDistance(
                 currentLocation.first,
                 currentLocation.second,
@@ -169,23 +157,21 @@ class AlertService(
 
             Log.d(TAG, "Ship ${ship.mmsi} is ${String.format("%.2f", distanceKm)} km away")
 
-            // Check if ship is within alert radius (should be, but double-check)
+            // The API filters by radius already; this re-checks against the position the
+            // distances above were measured from, which may differ from the one it was given.
             if (distanceKm > radiusKm) {
                 Log.d(TAG, "Ship ${ship.mmsi} is outside alert radius, skipping")
                 return
             }
 
-            // Find port calls for this ship in the database
             val portCall = PortCallUtils.findNearestPortCallToCurrentTime(
                 ship.mmsi, ship.imo ?: 0L, portCallDao
             )
 
             if (portCall != null) {
-                // Handle case where port call is found
                 handleShipWithPortCall(ship, portCall, distanceKm)
             } else {
-                // Handle case where no port call is found - use ship metadata API
-                Log.d(TAG, "No port calls found for ship ${ship.mmsi}, fetching ship metadata")
+                Log.d(TAG, "No port calls found for ship ${ship.mmsi}")
                 handleShipWithoutPortCall(ship, distanceKm)
             }
 
@@ -198,9 +184,6 @@ class AlertService(
         }
     }
 
-    /**
-     * Handle ship alert when port call information is available
-     */
     private suspend fun handleShipWithPortCall(
         ship: NearbyShip,
         nearestPortCall: PortCall,
@@ -211,7 +194,7 @@ class AlertService(
             "Found nearest port call for ship ${ship.mmsi}: ${nearestPortCall.id} at port ${nearestPortCall.portId}"
         )
 
-        // Check if we already have an alert for this specific port call
+        // One alert per port call: the ship stays in radius across many polls.
         val existingAlert =
             alertHistoryDao.getAlertForPortCall(nearestPortCall.id, nearestPortCall.eventType)
         if (existingAlert != null) {
@@ -219,13 +202,13 @@ class AlertService(
             return
         }
 
-        // Trigger location-based alert with port call context
         triggerLocationAlertWithPortCall(ship, nearestPortCall, distanceKm)
     }
 
     /**
-     * Handle ship alert when no port call information is available
-     * Uses metadata that was already fetched and stored in the ship entity
+     * With no port call to dedupe against, repeat alerts are held off by
+     * [PROXIMITY_REALERT_GRACE_MS] since the ship was last seen in radius. Ship name and
+     * destination come from the entity, already populated by the fetch that found it.
      */
     private suspend fun handleShipWithoutPortCall(
         ship: NearbyShip,
@@ -246,7 +229,6 @@ class AlertService(
             }
         }
 
-        // Use the name and destination that were already fetched and stored in the database
         val shipName = ship.name.takeIf { it.isNotBlank() }
         val destination = ship.destination?.takeIf { it.isNotBlank() }
 
@@ -255,13 +237,9 @@ class AlertService(
             "Using stored metadata for ship ${ship.mmsi}: name='$shipName', destination='$destination'"
         )
 
-        // Trigger alert using the stored metadata
         triggerLocationAlertWithoutPortCall(ship, distanceKm, shipName, destination)
     }
 
-    /**
-     * Trigger a location-based alert for a ship with port call context
-     */
     private suspend fun triggerLocationAlertWithPortCall(
         ship: NearbyShip,
         portCall: PortCall,
@@ -279,10 +257,9 @@ class AlertService(
                 } km with port call context"
             )
 
-            // Show notification
             notificationService.showShipAlert(portCall, distanceKm)
 
-            // Save to alert history using the port call ID to prevent duplicates
+            // Keyed by port call id — this row is what suppresses a repeat on the next poll.
             val alertHistory = AlertHistory(
                 portCallId = portCall.id,
                 mmsi = ship.mmsi,
@@ -304,9 +281,6 @@ class AlertService(
         }
     }
 
-    /**
-     * Trigger a location-based alert for a ship without port call context
-     */
     private suspend fun triggerLocationAlertWithoutPortCall(
         ship: NearbyShip,
         distanceKm: Double,
@@ -325,7 +299,7 @@ class AlertService(
                 } km without port call context"
             )
 
-            // Create a synthetic port call for notification purposes
+            // The notification layer only speaks PortCall, so stand one up from AIS data alone.
             val displayName = shipName ?: "Alus ${ship.mmsi}"
             val displayLocation = destination ?: "Tuntematon määränpää"
 

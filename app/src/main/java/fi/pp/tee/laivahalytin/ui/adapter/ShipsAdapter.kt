@@ -76,7 +76,6 @@ class ShipsAdapter(
                 textViewAlertTime.textSize = 18f
 
                 if (item.alertTime?.before(now) == true) {
-                    // Style for past alerts - muted but readable
                     root.alpha = 0.8f
                     textViewAlertTime.setTextColor(
                         ContextCompat.getColor(
@@ -91,19 +90,16 @@ class ShipsAdapter(
                         )
                     )
                 } else {
-                    // Future alert styling
                     val alertTime = item.alertTime
                     if (alertTime != null) {
                         textViewAlertTime.text = alertFormat.format(alertTime)
 
-                        // Calculate time until alert for urgency styling
                         val timeUntilAlert = alertTime.time - now.time
                         val hoursUntilAlert =
                             timeUntilAlert.milliseconds.toDouble(DurationUnit.HOURS)
 
                         when {
                             hoursUntilAlert <= 1 && timeUntilAlert > 0 -> {
-                                // Very urgent - less than 1 hour
                                 textViewAlertTime.setTextColor(
                                     ContextCompat.getColor(
                                         context,
@@ -119,7 +115,6 @@ class ShipsAdapter(
                             }
 
                             hoursUntilAlert <= 6 && timeUntilAlert > 0 -> {
-                                // Urgent - less than 6 hours
                                 textViewAlertTime.setTextColor(
                                     ContextCompat.getColor(
                                         context,
@@ -135,7 +130,6 @@ class ShipsAdapter(
                             }
 
                             else -> {
-                                // Normal future alert
                                 textViewAlertTime.setTextColor(
                                     ContextCompat.getColor(
                                         context,
@@ -160,7 +154,6 @@ class ShipsAdapter(
                         )
                     }
 
-                    // Style for future alerts
                     root.alpha = 1.0f
 
                     // Flag is set by the ViewModel so DiffUtil rebinds both ships when the
@@ -172,13 +165,11 @@ class ShipsAdapter(
                         root.strokeWidth = 4
                         root.strokeColor = ContextCompat.getColor(context, R.color.teal_700)
 
-                        // Extra emphasis for the very next alert
                         textViewShipName.textSize = 16f
                         textViewAlertTime.textSize = 20f
                     }
                 }
 
-                // Set the appropriate icon based on blocked status
                 val iconRes = if (item.isBlocked) {
                     R.drawable.ic_notifications_off
                 } else {
@@ -186,7 +177,6 @@ class ShipsAdapter(
                 }
                 buttonToggleBlock.setImageResource(iconRes)
 
-                // Set click listener for the button
                 buttonToggleBlock.setOnClickListener {
                     onBlockToggle(item.mmsi, item.imo, !item.isBlocked)
                 }
