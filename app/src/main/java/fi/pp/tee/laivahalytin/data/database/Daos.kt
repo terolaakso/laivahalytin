@@ -82,6 +82,15 @@ interface NearbyShipDao {
     @Update
     suspend fun updateNearbyShip(ship: NearbyShip)
 
+    /**
+     * Fill in a name the AIS feed didn't carry, touching nothing else. A whole-entity update
+     * would write back the position from whenever the row was read, undoing any fresher fix a
+     * poll stored meanwhile. The blank guard also keeps this a no-op — and so free of any
+     * invalidation — once a name is present.
+     */
+    @Query("UPDATE nearby_ships SET name = :name WHERE mmsi = :mmsi AND TRIM(name) = ''")
+    suspend fun setShipNameIfBlank(mmsi: Long, name: String)
+
     @Query("DELETE FROM nearby_ships WHERE mmsi NOT IN (:currentMmsiList)")
     suspend fun removeShipsNotInList(currentMmsiList: List<Long>)
 

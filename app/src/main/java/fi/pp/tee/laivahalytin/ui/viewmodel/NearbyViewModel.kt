@@ -1,6 +1,7 @@
 package fi.pp.tee.laivahalytin.ui.viewmodel
 
 import android.app.Application
+import android.os.SystemClock
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.LiveData
@@ -18,7 +19,10 @@ import fi.pp.tee.laivahalytin.util.PortCallUtils
 import fi.pp.tee.laivahalytin.util.ShipMatching
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+private const val LOCATING_INDICATOR_DELAY_MS = 400L
 
 class NearbyViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as LaivahalytinApplication
@@ -68,6 +72,10 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
 
     private var combineJob: Job? = null
 
+    // Best position resolved so far, by either the render or the fetch path. Lets a new pass put
+    // the ship rows on screen straight away instead of holding them back until a fresh fix lands.
+    private var lastDisplayLocation: Pair<Double, Double>? = null
+
     private fun combineSources() {
         // Cancel any in-flight pass so the most recent trigger wins. Each DB change
         // (ships, blocks, settings) re-runs this; without cancellation a slow pass — e.g.
@@ -77,6 +85,10 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
         combineJob = viewModelScope.launch {
             try {
                 val nearbyShips = nearbyShipDao.getAllNearbyShipsList()
+                Log.d(
+                    "NearbyViewModel",
+                    "combineSources pass started — ${nearbyShips.size} rows in nearby_ships"
+                )
                 val blockedShips = blockedShipDao.getAllBlockedShipsList()
                 val blockedMmsiSet = blockedShips.map { it.mmsi }.filter { it > 0 }.toSet()
                 val blockedImoSet = blockedShips.mapNotNull { it.imo }.filter { it > 0 }.toSet()
@@ -86,102 +98,144 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
                     return@launch
                 }
 
-                // Get current location (GPS or ship-based depending on settings)
-                // This uses the centralized logic from LocationRepository.
-                // Show a locating indicator only on first/empty load, so routine re-renders
-                // (e.g. after blocking a ship) don't flash the spinner while the list is up.
-                val showLocating = _nearbyShips.value.isNullOrEmpty()
-                if (showLocating) _isLocating.value = true
-                val currentLocation = try {
-                    locationRepository.getCurrentLocation(background = false)
-                } finally {
-                    if (showLocating) _isLocating.value = false
-                }
-                if (currentLocation == null) {
-                    _errorMessage.value = "Sijaintia ei voitu määrittää"
-                    _nearbyShips.value = emptyList()
-                    return@launch
-                }
-
-                val referenceLocation = currentLocation
-
                 Log.d(
                     "NearbyViewModel", "Processing ${nearbyShips.size} nearby ships from database"
                 )
 
-                // Convert to NearbyShipItem and calculate current distances
-                val nearbyShipItems = nearbyShips.map { ship ->
-                    val distance = GeoUtils.calculateDistance(
-                        referenceLocation.first, referenceLocation.second,
-                        ship.latitude, ship.longitude
+                // Which ships to show, and everything about them but their distance, is already
+                // settled by the database. Build that once; a reference position only decides
+                // the distance column and the sort order.
+                val pendingNameFixes = mutableListOf<Pair<Long, String>>()
+                val baseItems = nearbyShips.map { ship ->
+                    buildShipItem(ship, blockedMmsiSet, blockedImoSet, pendingNameFixes)
+                }
+
+                // Put those rows up against the previous position before resolving a new one.
+                // Returning from another app usually leaves the last GPS fix past the 5-minute
+                // foreground freshness limit, so the fix below means a fresh satellite request
+                // that can take tens of seconds; a ship added by a background alert must not
+                // stay invisible for that whole wait. Distances are corrected once it lands.
+                lastDisplayLocation?.let { previous ->
+                    _nearbyShips.value = sortedByDistanceFrom(baseItems, previous)
+                    Log.d(
+                        "NearbyViewModel",
+                        "Displaying ${baseItems.size} nearby ships from previous position"
                     )
+                }
 
-                    // Get the nearest port call for this ship (single DB query)
-                    val nearestPortCall =
-                        PortCallUtils.findNearestPortCallToCurrentTime(ship.mmsi, ship.imo ?: 0L, portCallDao)
-
-                    // Try to get a better ship name if current name is empty
-                    val displayName = when {
-                        ship.name.isNotBlank() -> ship.name
-                        else -> {
-                            // Use ship name from the nearest port call if available
-                            val portCallName = nearestPortCall?.shipName?.takeIf { it.isNotBlank() }
-                            if (portCallName != null) {
-                                // Update the ship in database with the found name
-                                updateShipNameInDatabase(ship, portCallName)
-                                portCallName
-                            } else {
-                                "Alus ${ship.mmsi}"
-                            }
-                        }
-                    }
-
-                    // Get port call information using the already found nearest port call
-                    val portCallInfo = getShipPortCallInfo(nearestPortCall)
-
-                    // Try to map destination to a port name
-                    val destination = ship.destination?.let {
-                        val portDao = database.portDao()
-                        val port = portDao.getPort(it)
-                        port?.name ?: it
-                    }
-
-
-                    NearbyShipItem(
-                        mmsi = ship.mmsi,
-                        imo = ship.imo ?: 0L,
-                        name = displayName,
-                        distance = distance,
-                        latitude = ship.latitude,
-                        longitude = ship.longitude,
-                        lastUpdated = ship.lastUpdated,
-                        isBlocked = ShipMatching.isBlocked(
-                            ship.mmsi, ship.imo ?: 0L, blockedMmsiSet, blockedImoSet
-                        ),
-                        portCallId = portCallInfo?.portCallId,
-                        currentPortName = portCallInfo?.currentPortName,
-                        currentPortCountry = portCallInfo?.currentPortCountry,
-                        eventType = portCallInfo?.eventType,
-                        prevPortName = portCallInfo?.prevPortName,
-                        prevPortCountry = portCallInfo?.prevPortCountry,
-                        nextPortName = portCallInfo?.nextPortName,
-                        nextPortCountry = portCallInfo?.nextPortCountry,
-                        destination = destination
+                // Until the position below lands, the distance column is provisional — so say so.
+                // With rows already up that wait only refines distances, so hold the indicator
+                // back long enough that a cached fix (a millisecond) doesn't flash it on routine
+                // re-renders like blocking a ship. With nothing on screen it is the only feedback
+                // there is, so show it at once.
+                val listAlreadyOnScreen = !_nearbyShips.value.isNullOrEmpty()
+                val locatingIndicator = launch {
+                    if (listAlreadyOnScreen) delay(LOCATING_INDICATOR_DELAY_MS)
+                    _isLocating.value = true
+                    Log.d("NearbyViewModel", "Locating indicator shown")
+                }
+                val locationStartMs = SystemClock.elapsedRealtime()
+                val currentLocation = try {
+                    locationRepository.getCurrentLocation(background = false)
+                } finally {
+                    locatingIndicator.cancel()
+                    _isLocating.value = false
+                    Log.d(
+                        "NearbyViewModel",
+                        "Location for display resolved in ${SystemClock.elapsedRealtime() - locationStartMs} ms"
                     )
-                }.sortedBy { it.distance }
+                }
+                if (currentLocation == null) {
+                    _errorMessage.value = "Sijaintia ei voitu määrittää"
+                    // Rows already rendered against the previous position beat an empty tab.
+                    if (lastDisplayLocation == null) _nearbyShips.value = emptyList()
+                    return@launch
+                }
+
+                lastDisplayLocation = currentLocation
+                val nearbyShipItems = sortedByDistanceFrom(baseItems, currentLocation)
 
                 Log.d("NearbyViewModel", "Displaying ${nearbyShipItems.size} nearby ships")
                 _nearbyShips.value = nearbyShipItems
 
+                // Backfilling a name writes to nearby_ships, which re-triggers this pass. Doing it
+                // last means the restart happens with the list already on screen, and it finds the
+                // names in place and settles instead of looping once per unnamed ship.
+                pendingNameFixes.forEach { (mmsi, name) -> updateShipNameInDatabase(mmsi, name) }
+
             } catch (e: CancellationException) {
                 // A newer pass superseded this one — leave its (in-progress) result alone.
+                Log.d("NearbyViewModel", "combineSources pass cancelled by a newer trigger")
                 throw e
             } catch (e: Exception) {
                 Log.e("NearbyViewModel", "Exception in combineSources", e)
                 _errorMessage.value = "Odottamaton virhe: ${e.message}"
-                _nearbyShips.value = emptyList()
+                // Keep whatever is already listed: slightly older rows beat an empty tab.
+                if (_nearbyShips.value == null) _nearbyShips.value = emptyList()
             }
         }
+    }
+
+    /**
+     * Build the location-independent view of a ship. [NearbyShipItem.distance] is left at zero;
+     * [sortedByDistanceFrom] fills it in for a given reference position.
+     */
+    private suspend fun buildShipItem(
+        ship: NearbyShip,
+        blockedMmsiSet: Set<Long>,
+        blockedImoSet: Set<Long>,
+        pendingNameFixes: MutableList<Pair<Long, String>>
+    ): NearbyShipItem {
+        // Get the nearest port call for this ship (single DB query)
+        val nearestPortCall =
+            PortCallUtils.findNearestPortCallToCurrentTime(ship.mmsi, ship.imo ?: 0L, portCallDao)
+
+        // Try to get a better ship name if current name is empty
+        val displayName = when {
+            ship.name.isNotBlank() -> ship.name
+            else -> {
+                // Use ship name from the nearest port call if available
+                val portCallName = nearestPortCall?.shipName?.takeIf { it.isNotBlank() }
+                if (portCallName != null) {
+                    // Persisted by the caller once the list is up; see pendingNameFixes.
+                    pendingNameFixes.add(ship.mmsi to portCallName)
+                    portCallName
+                } else {
+                    "Alus ${ship.mmsi}"
+                }
+            }
+        }
+
+        // Get port call information using the already found nearest port call
+        val portCallInfo = getShipPortCallInfo(nearestPortCall)
+
+        // Try to map destination to a port name
+        val destination = ship.destination?.let {
+            val port = database.portDao().getPort(it)
+            port?.name ?: it
+        }
+
+        return NearbyShipItem(
+            mmsi = ship.mmsi,
+            imo = ship.imo ?: 0L,
+            name = displayName,
+            distance = 0.0,
+            latitude = ship.latitude,
+            longitude = ship.longitude,
+            lastUpdated = ship.lastUpdated,
+            isBlocked = ShipMatching.isBlocked(
+                ship.mmsi, ship.imo ?: 0L, blockedMmsiSet, blockedImoSet
+            ),
+            portCallId = portCallInfo?.portCallId,
+            currentPortName = portCallInfo?.currentPortName,
+            currentPortCountry = portCallInfo?.currentPortCountry,
+            eventType = portCallInfo?.eventType,
+            prevPortName = portCallInfo?.prevPortName,
+            prevPortCountry = portCallInfo?.prevPortCountry,
+            nextPortName = portCallInfo?.nextPortName,
+            nextPortCountry = portCallInfo?.nextPortCountry,
+            destination = destination
+        )
     }
 
     fun refreshNearbyShips(force: Boolean = false) {
@@ -215,6 +269,11 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
                 }
 
                 val referenceLocation = currentLocation
+
+                // This fetch's own fix is the freshest position anyone has, and its results will
+                // re-trigger the render pass moments from now. Hand it over so that pass renders
+                // the incoming ships against it immediately instead of an older position.
+                lastDisplayLocation = currentLocation
 
                 Log.d(
                     "NearbyViewModel",
@@ -314,13 +373,12 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
         val nextPortCountry: String?
     )
 
-    private suspend fun updateShipNameInDatabase(ship: NearbyShip, newName: String) {
+    private suspend fun updateShipNameInDatabase(mmsi: Long, newName: String) {
         try {
-            val updatedShip = ship.copy(name = newName)
-            nearbyShipDao.updateNearbyShip(updatedShip)
-            Log.d("NearbyViewModel", "Updated ship name for MMSI ${ship.mmsi} to '$newName'")
+            nearbyShipDao.setShipNameIfBlank(mmsi, newName)
+            Log.d("NearbyViewModel", "Updated ship name for MMSI $mmsi to '$newName'")
         } catch (e: Exception) {
-            Log.w("NearbyViewModel", "Error updating ship name for MMSI ${ship.mmsi}", e)
+            Log.w("NearbyViewModel", "Error updating ship name for MMSI $mmsi", e)
         }
     }
 
@@ -377,4 +435,22 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    companion object {
+        /**
+         * Distance of each ship from [reference], nearest first. Pure, so the same rows can be
+         * re-rendered against a better position without redoing any database work.
+         */
+        fun sortedByDistanceFrom(
+            items: List<NearbyShipItem>,
+            reference: Pair<Double, Double>
+        ): List<NearbyShipItem> = items
+            .map {
+                it.copy(
+                    distance = GeoUtils.calculateDistance(
+                        reference.first, reference.second, it.latitude, it.longitude
+                    )
+                )
+            }
+            .sortedBy { it.distance }
+    }
 }
