@@ -47,11 +47,15 @@ ui/ → viewmodel/ → repository/ → [database/ | network/]
 ### Background Work
 
 App uses `AlarmManager` (not WorkManager) for exact alert timing. Flow:
-`AlarmManagerScheduler` → `AlertCheckReceiver` → `AlertService.checkAlertsForSelectedPorts()`
+`AlarmManagerScheduler` → `AlertCheckReceiver` → `AlertService.checkLocationBasedAlerts()`
+
+Each alarm is one-shot, so [AlertCheckReceiver](app/src/main/java/fi/pp/tee/laivahalytin/service/AlertCheckReceiver.kt) re-arms the chain **before** running the poll — the work can outlive the receiver's `goAsync()` window, and an alarm set afterwards would be lost with the process. Keep that ordering; the alarm is cancelled again only in the branch that deliberately stops the cycle (notifications disabled).
 
 ### Location System
 
-`LocationRepository` centralizes GPS vs ship-based location. `getCurrentLocationForAlerts()` returns coordinates from either GPS or a user-selected ship's AIS position (with 15-min staleness threshold and automatic refresh). Both `AlertService` and `NearbyViewModel` consume this.
+`LocationRepository` centralizes GPS vs ship-based location. `getCurrentLocation(background)` returns coordinates from either GPS or a user-selected ship's AIS position (with 15-min staleness threshold and automatic refresh). Both `AlertService` (background = true) and `NearbyViewModel` consume this.
+
+The GPS side trusts **satellite fixes only** (GPS provider via `LocationManager`, last-known then a fresh request). The fused provider's accuracy field does not distinguish Wi-Fi/cell fixes — they were observed labelled 100 m while kilometres off in the archipelago — so fused/network positions are a last resort and never enter the 24 h satellite-fix cache.
 
 ## Critical Patterns
 

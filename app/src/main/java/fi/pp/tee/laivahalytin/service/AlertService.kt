@@ -84,7 +84,7 @@ class AlertService(
             }
 
             // Get current location with fresh API fetch for ship-based location
-            val currentLocation = locationRepository.getCurrentLocation(lowPower = true)
+            val currentLocation = locationRepository.getCurrentLocation(background = true)
             if (currentLocation == null) {
                 Log.w(TAG, "Unable to get current location, skipping location-based alerts")
                 return

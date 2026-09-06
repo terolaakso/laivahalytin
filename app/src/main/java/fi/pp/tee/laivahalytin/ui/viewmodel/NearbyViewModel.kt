@@ -93,7 +93,7 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
                 val showLocating = _nearbyShips.value.isNullOrEmpty()
                 if (showLocating) _isLocating.value = true
                 val currentLocation = try {
-                    locationRepository.getCurrentLocation(lowPower = false)
+                    locationRepository.getCurrentLocation(background = false)
                 } finally {
                     if (showLocating) _isLocating.value = false
                 }
@@ -208,7 +208,7 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
                 Log.d("NearbyViewModel", "Resolving current location (GPS or selected ship)")
 
                 // Get current location with fresh API fetch for ship-based location
-                val currentLocation = locationRepository.getCurrentLocation(lowPower = false)
+                val currentLocation = locationRepository.getCurrentLocation(background = false)
                 if (currentLocation == null) {
                     _errorMessage.value = "Sijaintia ei voitu määrittää"
                     return@launch
