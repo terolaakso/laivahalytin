@@ -91,12 +91,10 @@ class AlertService(
                 return
             }
 
-            val locationMode =
-                if (appSettings.useShipAsLocation && appSettings.selectedShipMmsi != null) {
-                    "ship (MMSI: ${appSettings.selectedShipMmsi})"
-                } else {
-                    "GPS"
-                }
+            // The ship the user is aboard, when its position stands in for the device's own
+            val ownShipMmsi = appSettings.selectedShipMmsi.takeIf { appSettings.useShipAsLocation }
+
+            val locationMode = if (ownShipMmsi != null) "ship (MMSI: $ownShipMmsi)" else "GPS"
             Log.d(
                 TAG,
                 "Using $locationMode location: ${currentLocation.first}, ${currentLocation.second}, radius: $radiusKm km"
@@ -131,6 +129,11 @@ class AlertService(
             val blockedImos = blockedShips.mapNotNull { it.imo }.filter { it > 0 }.toSet()
 
             for (ship in nearbyShips) {
+                // Always in radius, at distance zero
+                if (ship.mmsi == ownShipMmsi) {
+                    Log.d(TAG, "Ship ${ship.mmsi} is the user's own location, skipping alert")
+                    continue
+                }
                 checkShipLocationAlert(ship, currentLocation, radiusKm, blockedMmsis, blockedImos)
             }
 
