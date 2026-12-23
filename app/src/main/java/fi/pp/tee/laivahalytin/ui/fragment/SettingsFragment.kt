@@ -14,10 +14,13 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import androidx.annotation.ColorInt
+import androidx.appcompat.R as appcompatR
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
+import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import fi.pp.tee.laivahalytin.LaivahalytinApplication
 import fi.pp.tee.laivahalytin.R
@@ -341,12 +344,7 @@ class SettingsFragment : Fragment() {
             text =
                 "🔋 Akkuoptimointi: ${if (isIgnoringBatteryOptimizations) "✅ Poistettu käytöstä" else "⚠️ Käytössä (voi estää taustahälytykset)"}"
             textSize = 14f
-            setTextColor(
-                ContextCompat.getColor(
-                    requireContext(),
-                    if (isIgnoringBatteryOptimizations) android.R.color.system_accent1_600 else android.R.color.system_error_600
-                )
-            )
+            setTextColor(statusColor(isIgnoringBatteryOptimizations))
             setPadding(0, 8, 0, 8)
         }
         binding.layoutPermissionStatus.addView(batteryStatusText)
@@ -363,12 +361,7 @@ class SettingsFragment : Fragment() {
         val statusText = TextView(requireContext()).apply {
             text = "$name: ${if (granted) "✅ Myönnetty" else "❌ Ei myönnetty"}"
             textSize = 14f
-            setTextColor(
-                ContextCompat.getColor(
-                    requireContext(),
-                    if (granted) android.R.color.system_accent1_600 else android.R.color.system_error_600
-                )
-            )
+            setTextColor(statusColor(granted))
             setPadding(0, 8, 0, 8)
         }
         binding.layoutPermissionStatus.addView(statusText)
@@ -463,13 +456,14 @@ class SettingsFragment : Fragment() {
         }
 
         binding.textAlarmManagerStatus.text = statusText
-        binding.textAlarmManagerStatus.setTextColor(
-            ContextCompat.getColor(
-                requireContext(),
-                if (canSchedule) android.R.color.system_accent1_600 else android.R.color.system_error_600
-            )
-        )
+        binding.textAlarmManagerStatus.setTextColor(statusColor(canSchedule))
     }
+
+    @ColorInt
+    private fun statusColor(isOk: Boolean): Int = MaterialColors.getColor(
+        binding.root,
+        if (isOk) appcompatR.attr.colorPrimary else appcompatR.attr.colorError
+    )
 
     override fun onDestroyView() {
         super.onDestroyView()
