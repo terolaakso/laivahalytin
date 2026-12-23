@@ -71,6 +71,12 @@ class AlertService(
                 return
             }
 
+            // The app also runs a check at every launch, whether or not alerts are on.
+            if (!appSettings.notificationsEnabled) {
+                Log.d(TAG, "Notifications disabled, skipping location-based alerts")
+                return
+            }
+
             val radiusKm = appSettings.alertDistanceKm
 
             // A zero radius is how the user turns proximity alerts off.
@@ -168,27 +174,31 @@ class AlertService(
                 ship.mmsi, ship.imo ?: 0L, portCallDao
             )
 
-            if (portCall != null) {
+            val isAlertGiven = if (portCall != null) {
                 handleShipWithPortCall(ship, portCall, distanceKm)
             } else {
                 Log.d(TAG, "No port calls found for ship ${ship.mmsi}")
                 handleShipWithoutPortCall(ship, distanceKm)
             }
 
-            proximityTrackingDao.upsertTracking(
-                ProximityTracking(mmsi = ship.mmsi, lastSeenInRadiusAt = Date())
-            )
+            // Tracking holds off repeats, so it must not start before there is one to repeat.
+            if (isAlertGiven) {
+                proximityTrackingDao.upsertTracking(
+                    ProximityTracking(mmsi = ship.mmsi, lastSeenInRadiusAt = Date())
+                )
+            }
 
         } catch (e: Exception) {
             Log.e(TAG, "Error checking location alert for ship ${ship.mmsi}: ${e.message}", e)
         }
     }
 
+    /** @return whether the user has been alerted of this port call, now or earlier */
     private suspend fun handleShipWithPortCall(
         ship: NearbyShip,
         nearestPortCall: PortCall,
         distanceKm: Double
-    ) {
+    ): Boolean {
         Log.d(
             TAG,
             "Found nearest port call for ship ${ship.mmsi}: ${nearestPortCall.id} at port ${nearestPortCall.portId}"
@@ -199,21 +209,22 @@ class AlertService(
             alertHistoryDao.getAlertForPortCall(nearestPortCall.id, nearestPortCall.eventType)
         if (existingAlert != null) {
             Log.d(TAG, "Alert already triggered for port call ${nearestPortCall.id}, skipping")
-            return
+            return true
         }
 
-        triggerLocationAlertWithPortCall(ship, nearestPortCall, distanceKm)
+        return triggerLocationAlertWithPortCall(ship, nearestPortCall, distanceKm)
     }
 
     /**
      * With no port call to dedupe against, repeat alerts are held off by
      * [PROXIMITY_REALERT_GRACE_MS] since the ship was last seen in radius. Ship name and
      * destination come from the entity, already populated by the fetch that found it.
+     * @return whether the user has been alerted of this ship, now or within the grace period
      */
     private suspend fun handleShipWithoutPortCall(
         ship: NearbyShip,
         distanceKm: Double
-    ) {
+    ): Boolean {
         Log.d(TAG, "Processing alert for ship ${ship.mmsi} without port call context")
 
         val previousTracking = proximityTrackingDao.getTracking(ship.mmsi)
@@ -225,7 +236,7 @@ class AlertService(
                     TAG,
                     "Skipping proximity alert for ship ${ship.mmsi} — last seen in radius ${ageMs / 1000}s ago (< ${PROXIMITY_REALERT_GRACE_MS / 1000}s)"
                 )
-                return
+                return true
             }
         }
 
@@ -237,15 +248,16 @@ class AlertService(
             "Using stored metadata for ship ${ship.mmsi}: name='$shipName', destination='$destination'"
         )
 
-        triggerLocationAlertWithoutPortCall(ship, distanceKm, shipName, destination)
+        return triggerLocationAlertWithoutPortCall(ship, distanceKm, shipName, destination)
     }
 
+    /** @return whether the alert was posted */
     private suspend fun triggerLocationAlertWithPortCall(
         ship: NearbyShip,
         portCall: PortCall,
         distanceKm: Double
-    ) {
-        try {
+    ): Boolean {
+        return try {
             Log.i(
                 TAG,
                 "Triggering location alert for ship ${ship.mmsi} at ${
@@ -257,7 +269,7 @@ class AlertService(
                 } km with port call context"
             )
 
-            notificationService.showShipAlert(portCall, distanceKm)
+            if (!notificationService.showShipAlert(portCall, distanceKm)) return false
 
             // Keyed by port call id — this row is what suppresses a repeat on the next poll.
             val alertHistory = AlertHistory(
@@ -275,19 +287,22 @@ class AlertService(
                 TAG,
                 "Location alert with port call context triggered and saved for ship ${ship.mmsi}"
             )
+            true
 
         } catch (e: Exception) {
             Log.e(TAG, "Error triggering location alert with port call: ${e.message}", e)
+            false
         }
     }
 
+    /** @return whether the alert was posted */
     private suspend fun triggerLocationAlertWithoutPortCall(
         ship: NearbyShip,
         distanceKm: Double,
         shipName: String?,
         destination: String?,
-    ) {
-        try {
+    ): Boolean {
+        return try {
             Log.i(
                 TAG,
                 "Triggering location alert for ship ${ship.mmsi} at ${
@@ -313,7 +328,7 @@ class AlertService(
                 portId = displayLocation
             )
 
-            notificationService.showShipAlert(syntheticPortCall, distanceKm)
+            if (!notificationService.showShipAlert(syntheticPortCall, distanceKm)) return false
 
             val alertHistory = AlertHistory(
                 portCallId = syntheticPortCall.id,
@@ -330,9 +345,11 @@ class AlertService(
                 TAG,
                 "Location alert without port call context triggered and saved for ship ${ship.mmsi}"
             )
+            true
 
         } catch (e: Exception) {
             Log.e(TAG, "Error triggering location alert without port call: ${e.message}", e)
+            false
         }
     }
 

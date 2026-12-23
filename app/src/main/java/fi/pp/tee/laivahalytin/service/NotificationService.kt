@@ -34,13 +34,28 @@ class NotificationService(
         }
     }
 
-    suspend fun showShipAlert(portCall: PortCall, distanceKm: Double?) {
+    /**
+     * The system drops notifications silently when the permission is missing or the user has
+     * turned off the app's notifications or the alert channel.
+     */
+    private fun canPostAlerts(): Boolean =
+        notificationManager.areNotificationsEnabled() &&
+                notificationManager
+                    .getNotificationChannel(LaivahalytinApplication.NOTIFICATION_CHANNEL_ID)
+                    ?.importance != NotificationManager.IMPORTANCE_NONE
+
+    /** @return whether the alert was posted; if not, it must not be recorded as given */
+    suspend fun showShipAlert(portCall: PortCall, distanceKm: Double?): Boolean {
         // Last gate before posting: an alarm already in flight can outlive the switch being
         // turned off, so the setting is re-read here rather than trusted from the caller.
         val appSettings = appSettingsDao.getAppSettings()
         if (appSettings?.notificationsEnabled != true) {
             Log.d("NotificationService", "Notifications disabled in settings, skipping notification")
-            return
+            return false
+        }
+        if (!canPostAlerts()) {
+            Log.w("NotificationService", "Notifications blocked by the system, skipping notification")
+            return false
         }
 
         val intent = Intent(context, MainActivity::class.java).apply {
@@ -90,5 +105,6 @@ class NotificationService(
                 .build()
 
         notificationManager.notify(portCall.id.hashCode(), notification)
+        return true
     }
 }
