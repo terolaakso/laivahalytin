@@ -100,8 +100,8 @@ class AppSettingsViewModel(application: Application) : AndroidViewModel(applicat
     fun updateAlertDistance(distanceKm: Double) {
         _currentSettings.value?.let { current ->
             val updated = current.copy(alertDistanceKm = distanceKm)
-            // The controls read from _currentSettings, so publish before the async write to
-            // keep typing responsive; the DB round-trip would otherwise fight the text watcher.
+            // The controls read from _currentSettings, so publish before the async write rather
+            // than waiting for the DB round-trip.
             _currentSettings.value = updated
             saveSettingsToDatabase(updated)
         }

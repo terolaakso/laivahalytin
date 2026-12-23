@@ -7,8 +7,10 @@ import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
+import com.google.android.material.textfield.TextInputLayout
 import fi.pp.tee.laivahalytin.data.model.PortSettings
 import fi.pp.tee.laivahalytin.databinding.FragmentPortSettingsBinding
 import fi.pp.tee.laivahalytin.ui.viewmodel.PortSettingsViewModel
@@ -23,9 +25,13 @@ class PortSettingsFragment : Fragment() {
     // Held so onDestroyView can detach them; order matches the fields they were attached to.
     private val textWatchers = mutableListOf<TextWatcher>()
 
-    // Suppresses the watchers while updateUI writes to the fields, so a programmatic write
-    // doesn't loop back into the ViewModel as if the user had typed it.
+    // Keeps UI writes and ViewModel updates from triggering each other: set while updateUI fills
+    // in the controls, and while a commit publishes values the controls already show.
     private var isUpdatingUI = false
+
+    // Whether this view has been given the stored settings yet. Until then it holds the layout's
+    // placeholders, partly overwritten by view state restoration, and must not be saved.
+    private var areSettingsShown = false
 
     private val portId: String by lazy {
         arguments?.getString("portId") ?: ""
@@ -71,36 +77,55 @@ class PortSettingsFragment : Fragment() {
     }
 
     private fun setupControls() {
-        val arrivalHoursWatcher = createTextWatcher { updateArrivalTimeOffset() }
-        val arrivalMinutesWatcher = createTextWatcher { updateArrivalTimeOffset() }
+        val arrivalHoursWatcher = createTextWatcher { validateArrival() }
+        val arrivalMinutesWatcher = createTextWatcher { validateArrival() }
         binding.editTextArrivalHours.addTextChangedListener(arrivalHoursWatcher)
         binding.editTextArrivalMinutes.addTextChangedListener(arrivalMinutesWatcher)
 
-        val departureHoursWatcher = createTextWatcher { updateDepartureTimeOffset() }
-        val departureMinutesWatcher = createTextWatcher { updateDepartureTimeOffset() }
+        val departureHoursWatcher = createTextWatcher { validateDeparture() }
+        val departureMinutesWatcher = createTextWatcher { validateDeparture() }
         binding.editTextDepartureHours.addTextChangedListener(departureHoursWatcher)
         binding.editTextDepartureMinutes.addTextChangedListener(departureMinutesWatcher)
 
-        // The before/after choice is part of the offset, so re-derive it on toggle too.
-        binding.toggleGroupDepartureTiming.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (isChecked) {
-                updateDepartureTimeOffset()
+        for (field in offsetFields()) {
+            field.setOnFocusChangeListener { _, hasFocus -> if (!hasFocus) commitTimeOffsets() }
+            field.setOnEditorActionListener { _, _, _ ->
+                commitTimeOffsets()
+                false // Let the default action move on or hide the keyboard
+            }
+        }
+
+        // The before/after choice is part of the offset, so save it on toggle too.
+        binding.toggleGroupDepartureTiming.addOnButtonCheckedListener { _, _, isChecked ->
+            if (isChecked && !isUpdatingUI) {
+                commitTimeOffsets()
             }
         }
     }
+
+    private fun offsetFields(): List<EditText> = listOf(
+        binding.editTextArrivalHours,
+        binding.editTextArrivalMinutes,
+        binding.editTextDepartureHours,
+        binding.editTextDepartureMinutes
+    )
 
     private fun createTextWatcher(action: () -> Unit): TextWatcher {
         val watcher = object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
-                if (!isUpdatingUI) {
-                    action()
-                }
+                action()
             }
         }
         textWatchers.add(watcher)
         return watcher
+    }
+
+    override fun onPause() {
+        super.onPause()
+        // Leaving the screen does not take focus away from the field.
+        commitTimeOffsets()
     }
 
     private fun observeViewModel() {
@@ -151,7 +176,7 @@ class PortSettingsFragment : Fragment() {
         binding.editTextArrivalMinutes.setText(settings.arrivalTimeOffsetMinutes.toString())
 
         // Storage keeps a signed offset; the UI splits it into a magnitude plus a before/after
-        // toggle, so unpack the sign here and re-apply it in updateDepartureTimeOffset.
+        // toggle, so unpack the sign here and re-apply it in validateDeparture.
         val totalDepartureMinutes = settings.departureTimeOffsetHours * 60 + settings.departureTimeOffsetMinutes
         val isBeforeDeparture = totalDepartureMinutes < 0
         val absMinutes = kotlin.math.abs(totalDepartureMinutes)
@@ -167,78 +192,69 @@ class PortSettingsFragment : Fragment() {
             binding.toggleGroupDepartureTiming.check(binding.buttonAfterDeparture.id)
         }
 
+        areSettingsShown = true
         isUpdatingUI = false
     }
 
-    private fun updateArrivalTimeOffset() {
-        val hoursText = binding.editTextArrivalHours.text.toString()
-        val minutesText = binding.editTextArrivalMinutes.text.toString()
+    /**
+     * Saves the offsets once the user is done with a field. Saving per keystroke would put
+     * half-typed values into force, and emptying a field would leave its last digit there.
+     * An emptied field returns to the value in force; an offset with an error is not saved.
+     */
+    private fun commitTimeOffsets() {
+        val current = viewModel.currentSettings.value
+        if (current == null || !areSettingsShown) return
 
-        if (hoursText.isNotEmpty() && minutesText.isNotEmpty()) {
-            try {
-                val hours = hoursText.toInt()
-                val minutes = minutesText.toInt()
-                if (hours >= 0 && hours <= 48 && minutes >= 0 && minutes < 60) {
-                    viewModel.updateArrivalTimeOffset(hours, minutes)
-                    binding.textInputLayoutArrivalHours.error = null
-                    binding.textInputLayoutArrivalMinutes.error = null
-                } else {
-                    if (hours < 0 || hours > 48) {
-                        binding.textInputLayoutArrivalHours.error = "Tunnit 0-48"
-                    } else {
-                        binding.textInputLayoutArrivalHours.error = null
-                    }
-                    if (minutes < 0 || minutes >= 60) {
-                        binding.textInputLayoutArrivalMinutes.error = "Minuutit 0-59"
-                    } else {
-                        binding.textInputLayoutArrivalMinutes.error = null
-                    }
-                }
-            } catch (e: NumberFormatException) {
-                binding.textInputLayoutArrivalHours.error = "Virheellinen numero"
-                binding.textInputLayoutArrivalMinutes.error = "Virheellinen numero"
-            }
-        }
+        val currentArrival = current.arrivalTimeOffsetHours * 60 + current.arrivalTimeOffsetMinutes
+        val currentDeparture = current.departureTimeOffsetHours * 60 + current.departureTimeOffsetMinutes
+        val currentDepartureAbs = kotlin.math.abs(currentDeparture)
+
+        fillIfEmpty(binding.editTextArrivalHours, currentArrival / 60)
+        fillIfEmpty(binding.editTextArrivalMinutes, currentArrival % 60)
+        fillIfEmpty(binding.editTextDepartureHours, currentDepartureAbs / 60)
+        fillIfEmpty(binding.editTextDepartureMinutes, currentDepartureAbs % 60)
+
+        isUpdatingUI = true
+        viewModel.updateTimeOffsets(
+            arrivalMinutes = validateArrival() ?: currentArrival,
+            departureMinutes = validateDeparture() ?: currentDeparture
+        )
+        isUpdatingUI = false
     }
 
-    private fun updateDepartureTimeOffset() {
-        val hoursText = binding.editTextDepartureHours.text.toString()
-        val minutesText = binding.editTextDepartureMinutes.text.toString()
+    private fun fillIfEmpty(field: EditText, value: Int) {
+        if (field.text.isNullOrEmpty()) field.setText(value.toString())
+    }
 
-        if (hoursText.isNotEmpty() && minutesText.isNotEmpty()) {
-            try {
-                val hours = hoursText.toInt()
-                val minutes = minutesText.toInt()
+    /** The arrival offset in minutes as typed, or null if a field is empty or shows an error. */
+    private fun validateArrival(): Int? = validateOffset(
+        validateHours(binding.editTextArrivalHours, binding.textInputLayoutArrivalHours),
+        validateMinutes(binding.editTextArrivalMinutes, binding.textInputLayoutArrivalMinutes)
+    )
 
-                if (hours >= 0 && hours <= 48 && minutes >= 0 && minutes < 60) {
-                    val totalMinutes = hours * 60 + minutes
-                    val isBeforeDeparture = binding.buttonBeforeDeparture.isChecked
+    /** As [validateArrival], but signed: negative for before departure, positive for after. */
+    private fun validateDeparture(): Int? {
+        val total = validateOffset(
+            validateHours(binding.editTextDepartureHours, binding.textInputLayoutDepartureHours),
+            validateMinutes(binding.editTextDepartureMinutes, binding.textInputLayoutDepartureMinutes)
+        ) ?: return null
+        return if (binding.buttonBeforeDeparture.isChecked) -total else total
+    }
 
-                    // Storage format: negative for before departure, positive for after.
-                    val signedTotalMinutes = if (isBeforeDeparture) -totalMinutes else totalMinutes
-                    val storedHours = signedTotalMinutes / 60
-                    val storedMinutes = signedTotalMinutes % 60
+    private fun validateOffset(hours: Int?, minutes: Int?): Int? =
+        if (hours != null && minutes != null) hours * 60 + minutes else null
 
-                    viewModel.updateDepartureTimeOffset(storedHours, storedMinutes)
-                    binding.textInputLayoutDepartureHours.error = null
-                    binding.textInputLayoutDepartureMinutes.error = null
-                } else {
-                    if (hours < 0 || hours > 48) {
-                        binding.textInputLayoutDepartureHours.error = "Tunnit 0-48"
-                    } else {
-                        binding.textInputLayoutDepartureHours.error = null
-                    }
-                    if (minutes < 0 || minutes >= 60) {
-                        binding.textInputLayoutDepartureMinutes.error = "Minuutit 0-59"
-                    } else {
-                        binding.textInputLayoutDepartureMinutes.error = null
-                    }
-                }
-            } catch (e: NumberFormatException) {
-                binding.textInputLayoutDepartureHours.error = "Virheellinen numero"
-                binding.textInputLayoutDepartureMinutes.error = "Virheellinen numero"
-            }
-        }
+    private fun validateHours(field: EditText, layout: TextInputLayout): Int? =
+        validateNumber(field, layout, max = 48, message = "Tunnit 0-48")
+
+    private fun validateMinutes(field: EditText, layout: TextInputLayout): Int? =
+        validateNumber(field, layout, max = 59, message = "Minuutit 0-59")
+
+    private fun validateNumber(field: EditText, layout: TextInputLayout, max: Int, message: String): Int? {
+        val text = field.text.toString()
+        val value = text.toIntOrNull()?.takeIf { it in 0..max }
+        layout.error = if (value == null && text.isNotEmpty()) message else null
+        return value
     }
 
     override fun onDestroyView() {
@@ -247,6 +263,8 @@ class PortSettingsFragment : Fragment() {
         binding.editTextDepartureHours.removeTextChangedListener(textWatchers.getOrNull(2))
         binding.editTextDepartureMinutes.removeTextChangedListener(textWatchers.getOrNull(3))
         textWatchers.clear()
+        offsetFields().forEach { it.onFocusChangeListener = null }
+        areSettingsShown = false
 
         super.onDestroyView()
         _binding = null

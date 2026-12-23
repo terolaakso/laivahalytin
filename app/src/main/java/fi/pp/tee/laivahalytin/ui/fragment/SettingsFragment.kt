@@ -37,6 +37,10 @@ class SettingsFragment : Fragment() {
     // write doesn't loop back into the ViewModel as if the user had made it.
     private var isUpdatingUI = false
 
+    // Whether this view has been given the stored distance yet; until then it shows the
+    // layout's placeholder.
+    private var isDistanceShown = false
+
     override fun onCreateView(
         inflater: LayoutInflater,
         container: ViewGroup?,
@@ -62,6 +66,12 @@ class SettingsFragment : Fragment() {
         updateAlarmManagerStatus()
     }
 
+    override fun onPause() {
+        super.onPause()
+        // Switching tabs or leaving the app does not take focus away from the field.
+        commitAlertDistance()
+    }
+
     private fun observeViewModel() {
         viewModel.currentSettings.observe(viewLifecycleOwner) { settings ->
             if (settings != null && !isUpdatingUI) {
@@ -80,11 +90,24 @@ class SettingsFragment : Fragment() {
         binding.switchNotifications.isChecked = settings.notificationsEnabled
         binding.switchUseShipAsLocation.isChecked = settings.useShipAsLocation
 
-        binding.editTextAlertDistance.setText(settings.alertDistanceKm.toString())
+        showAlertDistance(settings.alertDistanceKm)
 
         updateLocationModeStatus(settings.useShipAsLocation)
 
         isUpdatingUI = false
+    }
+
+    /**
+     * What is typed takes effect only in [commitAlertDistance], so while the user is in the
+     * field an update to some other setting must not overwrite it.
+     */
+    private fun showAlertDistance(distanceKm: Double) {
+        val field = binding.editTextAlertDistance
+        val isBeingEdited = isDistanceShown && field.hasFocus()
+        if (!isBeingEdited && field.text.toString().toDoubleOrNull() != distanceKm) {
+            field.setText(distanceKm.toString())
+        }
+        isDistanceShown = true
     }
 
     private fun updateLocationModeStatus(useShipAsLocation: Boolean) {
@@ -128,7 +151,14 @@ class SettingsFragment : Fragment() {
             viewModel.clearSelectedShip()
         }
 
-        binding.editTextAlertDistance.addTextChangedListener(createDistanceWatcher())
+        binding.editTextAlertDistance.apply {
+            addTextChangedListener(createDistanceWatcher())
+            setOnFocusChangeListener { _, hasFocus -> if (!hasFocus) commitAlertDistance() }
+            setOnEditorActionListener { _, _, _ ->
+                commitAlertDistance()
+                false // Let the default action hide the keyboard
+            }
+        }
     }
 
     private fun createDistanceWatcher(): TextWatcher {
@@ -136,28 +166,39 @@ class SettingsFragment : Fragment() {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
-                if (!isUpdatingUI) {
-                    updateDistance(s.toString())
-                }
+                validateAlertDistance()
             }
         }
     }
 
-    private fun updateDistance(distanceText: String) {
-        if (distanceText.isNotEmpty()) {
-            try {
-                val distance = distanceText.toDouble()
-                if (distance >= 0 && distance <= 1000) {
-                    viewModel.updateAlertDistance(distance)
-                    binding.textInputLayoutAlertDistance.error = null
-                } else {
-                    binding.textInputLayoutAlertDistance.error = "Etäisyyden tulee olla 0-1000 km"
-                }
-            } catch (_: NumberFormatException) {
-                binding.textInputLayoutAlertDistance.error = "Virheellinen numero"
-            }
-        } else {
-            binding.textInputLayoutAlertDistance.error = null
+    /** The distance as typed, or null if it is unusable. An error is shown unless it is empty. */
+    private fun validateAlertDistance(): Double? {
+        val text = binding.editTextAlertDistance.text.toString()
+        val distance = text.toDoubleOrNull()
+        val error = when {
+            text.isEmpty() -> null
+            distance == null -> "Virheellinen numero"
+            distance !in 0.0..1000.0 -> "Etäisyyden tulee olla 0-1000 km"
+            else -> null
+        }
+        binding.textInputLayoutAlertDistance.error = error
+        return distance.takeIf { error == null }
+    }
+
+    /**
+     * Saves the distance once the user is done with the field. Saving per keystroke would put
+     * half-typed values into force, and emptying the field would leave its last digit there.
+     * An emptied field returns to the distance in force.
+     */
+    private fun commitAlertDistance() {
+        val currentDistance = viewModel.currentSettings.value?.alertDistanceKm ?: return
+        if (binding.editTextAlertDistance.text.isNullOrEmpty()) {
+            binding.editTextAlertDistance.setText(currentDistance.toString())
+            return
+        }
+        val distance = validateAlertDistance() ?: return
+        if (distance != currentDistance) {
+            viewModel.updateAlertDistance(distance)
         }
     }
 
@@ -432,6 +473,8 @@ class SettingsFragment : Fragment() {
 
     override fun onDestroyView() {
         super.onDestroyView()
+        binding.editTextAlertDistance.onFocusChangeListener = null
+        isDistanceShown = false
         _binding = null
     }
 }

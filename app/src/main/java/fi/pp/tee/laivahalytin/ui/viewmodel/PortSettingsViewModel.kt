@@ -8,9 +8,9 @@ import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.viewModelScope
 import fi.pp.tee.laivahalytin.LaivahalytinApplication
 import fi.pp.tee.laivahalytin.data.model.PortSettings
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class PortSettingsViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -29,9 +29,6 @@ class PortSettingsViewModel(application: Application) : AndroidViewModel(applica
 
     private val _isLoading = MutableLiveData<Boolean>(false)
     val isLoading: LiveData<Boolean> = _isLoading
-
-    // Cancelled and restarted on every keystroke so a partially-typed offset is never saved.
-    private var saveJob: Job? = null
 
     private var currentPortId: String = ""
 
@@ -72,46 +69,32 @@ class PortSettingsViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
-    fun savePortSettings(settings: PortSettings) {
-        saveJob?.cancel()
-        saveJob = viewModelScope.launch {
-            delay(300)
-            try {
-                portSettingsDao.insertPortSettings(settings)
-            } catch (e: Exception) {
-                Log.e("PortSettingsViewModel", "Error saving settings", e)
-            }
+    /** Both offsets are in minutes; a negative departure offset means before departure. */
+    fun updateTimeOffsets(arrivalMinutes: Int, departureMinutes: Int) {
+        val current = _currentSettings.value ?: return
+        val updated = current.copy(
+            arrivalTimeOffsetHours = arrivalMinutes / 60,
+            arrivalTimeOffsetMinutes = arrivalMinutes % 60,
+            departureTimeOffsetHours = departureMinutes / 60,
+            departureTimeOffsetMinutes = departureMinutes % 60
+        )
+        if (updated != current) {
+            _currentSettings.value = updated
+            savePortSettings(updated)
         }
     }
 
-    fun updateArrivalTimeOffset(hours: Int, minutes: Int) {
-        _currentSettings.value?.let { current ->
-            if (current.arrivalTimeOffsetHours != hours || current.arrivalTimeOffsetMinutes != minutes) {
-                val updated = current.copy(
-                    arrivalTimeOffsetHours = hours,
-                    arrivalTimeOffsetMinutes = minutes
-                )
-                _currentSettings.value = updated
-                savePortSettings(updated)
+    private fun savePortSettings(settings: PortSettings) {
+        viewModelScope.launch {
+            // The last save is typically made while the screen is closing, which clears this
+            // ViewModel; it must still reach the database.
+            withContext(NonCancellable) {
+                try {
+                    portSettingsDao.insertPortSettings(settings)
+                } catch (e: Exception) {
+                    Log.e("PortSettingsViewModel", "Error saving settings", e)
+                }
             }
         }
-    }
-
-    fun updateDepartureTimeOffset(hours: Int, minutes: Int) {
-        _currentSettings.value?.let { current ->
-            if (current.departureTimeOffsetHours != hours || current.departureTimeOffsetMinutes != minutes) {
-                val updated = current.copy(
-                    departureTimeOffsetHours = hours,
-                    departureTimeOffsetMinutes = minutes
-                )
-                _currentSettings.value = updated
-                savePortSettings(updated)
-            }
-        }
-    }
-
-    override fun onCleared() {
-        super.onCleared()
-        saveJob?.cancel()
     }
 }
