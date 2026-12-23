@@ -33,7 +33,7 @@ class LocationRepository(
 ) {
     companion object {
         private const val TAG = "LocationRepository"
-        private const val SHIP_FRESHNESS_THRESHOLD_MILLIS = 1 * 60 * 1000L // 1 minute
+        private const val SHIP_REFETCH_INTERVAL_MILLIS = 1 * 60 * 1000L // 1 minute
         private const val SHIP_USEFULNESS_THRESHOLD_MILLIS = 15 * 60 * 1000L // 15 minutes
         private const val GPS_FRESHNESS_FOREGROUND_MILLIS = 5 * 60 * 1000L // 5 minutes
         private const val GPS_FRESHNESS_BACKGROUND_MILLIS = 60 * 60 * 1000L // 60 minutes
@@ -56,6 +56,16 @@ class LocationRepository(
 
         fun isUsableFix(ageMillis: Long, accuracyMeters: Float, maxAgeMillis: Long): Boolean =
             ageMillis <= maxAgeMillis && accuracyMeters <= GPS_ACCURACY_THRESHOLD_METERS
+
+        /**
+         * Measured from our own last fetch, never from the ship's AIS timestamp: a moored ship
+         * reports every few minutes, so by that clock even a just-fetched position is stale.
+         * As each fetch writes to nearby_ships, which re-triggers the Nearby tab's location
+         * lookup, that would loop as fast as the API answers. A fetch time in the future
+         * (device clock moved back) counts as expired.
+         */
+        fun shouldRefetchShip(lastFetchMillis: Long, nowMillis: Long): Boolean =
+            nowMillis - lastFetchMillis !in 0..SHIP_REFETCH_INTERVAL_MILLIS
 
         fun preferCachedOverNetwork(cachedAgeMillis: Long, background: Boolean): Boolean {
             val limit = if (background) {
@@ -120,8 +130,11 @@ class LocationRepository(
         val now = System.currentTimeMillis()
         val ageMillis = now - ship.lastUpdated.time
 
-        if (ageMillis > SHIP_FRESHNESS_THRESHOLD_MILLIS) {
-            Log.w(TAG, "Ship data for MMSI $mmsi is stale (${ageMillis / 1000}s old), refreshing")
+        if (shouldRefetchShip(ship.lastSeenTime.time, now)) {
+            Log.d(
+                TAG,
+                "Ship $mmsi last fetched ${(now - ship.lastSeenTime.time) / 1000}s ago (AIS report ${ageMillis / 1000}s old), refreshing"
+            )
             val refreshedLocation = refreshAndGetShipLocation(mmsi)
             if (refreshedLocation != null) {
                 return refreshedLocation

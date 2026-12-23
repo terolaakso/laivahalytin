@@ -34,6 +34,37 @@ class LocationRepositoryPolicyTest {
     }
 
     @Test
+    fun doesNotRefetchShipWithinAMinuteOfLastFetch() {
+        val fetchedAt = 1_000_000_000L
+        assertFalse(LocationRepository.shouldRefetchShip(fetchedAt, nowMillis = fetchedAt))
+        assertFalse(
+            LocationRepository.shouldRefetchShip(
+                fetchedAt, nowMillis = fetchedAt + TimeUnit.SECONDS.toMillis(60)
+            )
+        )
+    }
+
+    @Test
+    fun refetchesShipAfterAMinute() {
+        val fetchedAt = 1_000_000_000L
+        assertTrue(
+            LocationRepository.shouldRefetchShip(
+                fetchedAt, nowMillis = fetchedAt + TimeUnit.SECONDS.toMillis(61)
+            )
+        )
+    }
+
+    @Test
+    fun refetchesShipWhenClockHasMovedBack() {
+        val fetchedAt = 1_000_000_000L
+        assertTrue(
+            LocationRepository.shouldRefetchShip(
+                fetchedAt, nowMillis = fetchedAt - TimeUnit.HOURS.toMillis(1)
+            )
+        )
+    }
+
+    @Test
     fun backgroundPrefersCachedSatelliteFixForItsWholeLifetime() {
         assertTrue(
             LocationRepository.preferCachedOverNetwork(
