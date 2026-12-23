@@ -87,6 +87,8 @@ class PortSettingsFragment : Fragment() {
         binding.editTextDepartureHours.addTextChangedListener(departureHoursWatcher)
         binding.editTextDepartureMinutes.addTextChangedListener(departureMinutesWatcher)
 
+        // Typing only validates. Saving per keystroke would put half-typed values into force, and
+        // emptying a field would leave its last digit there.
         for (field in offsetFields()) {
             field.setOnFocusChangeListener { _, hasFocus -> if (!hasFocus) commitTimeOffsets() }
             field.setOnEditorActionListener { _, _, _ ->
@@ -197,9 +199,8 @@ class PortSettingsFragment : Fragment() {
     }
 
     /**
-     * Saves the offsets once the user is done with a field. Saving per keystroke would put
-     * half-typed values into force, and emptying a field would leave its last digit there.
-     * An emptied field returns to the value in force; an offset with an error is not saved.
+     * Saves the offsets as typed. An emptied field returns to the value in force; an offset with
+     * an error is not saved.
      */
     private fun commitTimeOffsets() {
         val current = viewModel.currentSettings.value

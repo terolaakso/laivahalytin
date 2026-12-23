@@ -186,7 +186,6 @@ class ShipsAdapter(
         private fun formatPortDisplay(item: AlertDisplayItem): String {
             return when (item.eventType) {
                 "arrival" -> {
-                    // For arriving ships: "Previous Port (Country) - Current Port"
                     if (item.prevPortName != null) {
                         val prevPortWithCountry = if (item.prevPortCountry != null &&
                             item.prevPortCountry != item.portCountry
@@ -202,7 +201,6 @@ class ShipsAdapter(
                 }
 
                 "departure" -> {
-                    // For departing ships: "Current Port - Next Port (Country)"
                     if (item.nextPortName != null) {
                         val nextPortWithCountry = if (item.nextPortCountry != null &&
                             item.nextPortCountry != item.portCountry

@@ -33,18 +33,18 @@ class LocationRepository(
 ) {
     companion object {
         private const val TAG = "LocationRepository"
-        private const val SHIP_REFETCH_INTERVAL_MILLIS = 1 * 60 * 1000L // 1 minute
-        private const val SHIP_USEFULNESS_THRESHOLD_MILLIS = 15 * 60 * 1000L // 15 minutes
-        private const val GPS_FRESHNESS_FOREGROUND_MILLIS = 5 * 60 * 1000L // 5 minutes
-        private const val GPS_FRESHNESS_BACKGROUND_MILLIS = 60 * 60 * 1000L // 60 minutes
+        private const val SHIP_REFETCH_INTERVAL_MILLIS = 1 * 60 * 1000L
+        private const val SHIP_USEFULNESS_THRESHOLD_MILLIS = 15 * 60 * 1000L
+        private const val GPS_FRESHNESS_FOREGROUND_MILLIS = 5 * 60 * 1000L
+        private const val GPS_FRESHNESS_BACKGROUND_MILLIS = 60 * 60 * 1000L
         private const val GPS_FIX_TIMEOUT_FOREGROUND_MILLIS = 30 * 1000L
         // Background runs inside an alarm receiver's goAsync() window, which the system cuts
         // off after roughly ten seconds — including the API calls that follow. On timeout the
         // cached satellite fix is used, which background alerts prefer over a network fix
         // anyway, so waiting longer buys little.
         private const val GPS_FIX_TIMEOUT_BACKGROUND_MILLIS = 8 * 1000L
-        const val GPS_ACCURACY_THRESHOLD_METERS = 500f // reject fixes worse than 500m
-        const val CACHED_LOCATION_MAX_AGE_MILLIS = 24 * 60 * 60 * 1000L // 24 hours
+        const val GPS_ACCURACY_THRESHOLD_METERS = 500f
+        const val CACHED_LOCATION_MAX_AGE_MILLIS = 24 * 60 * 60 * 1000L
         // In the foreground a network fix may win over a cached satellite fix older than this;
         // background alerts keep trusting the cache for its whole lifetime.
         const val CACHE_PREFERRED_OVER_NETWORK_FOREGROUND_MILLIS = 60 * 60 * 1000L
@@ -58,11 +58,8 @@ class LocationRepository(
             ageMillis <= maxAgeMillis && accuracyMeters <= GPS_ACCURACY_THRESHOLD_METERS
 
         /**
-         * Measured from our own last fetch, never from the ship's AIS timestamp: a moored ship
-         * reports every few minutes, so by that clock even a just-fetched position is stale.
-         * As each fetch writes to nearby_ships, which re-triggers the Nearby tab's location
-         * lookup, that would loop as fast as the API answers. A fetch time in the future
-         * (device clock moved back) counts as expired.
+         * Whether a ship last fetched from the API at [lastFetchMillis] is due for a new fetch.
+         * A fetch time in the future (device clock moved back) counts as due.
          */
         fun shouldRefetchShip(lastFetchMillis: Long, nowMillis: Long): Boolean =
             nowMillis - lastFetchMillis !in 0..SHIP_REFETCH_INTERVAL_MILLIS
@@ -89,12 +86,11 @@ class LocationRepository(
     private class CachedFix(val latitude: Double, val longitude: Double, val ageMillis: Long)
 
     /**
-     * Get the current location based on app settings.
-     * Returns ship location if ship-as-location mode is enabled, otherwise GPS location.
+     * The position of the selected ship when ship-as-location mode is on and that position is
+     * available, otherwise the device's own.
      *
-     * @param background true for alarm-driven checks: relaxed freshness, shorter GPS wait,
-     *        and the cached satellite fix is preferred over network positioning for its
-     *        whole lifetime
+     * @param background true for alarm-driven checks, which settle for an older position in
+     *        exchange for a quicker answer
      * @return Pair of (latitude, longitude) or null if location unavailable
      */
     suspend fun getCurrentLocation(background: Boolean = false): Pair<Double, Double>? {
@@ -117,9 +113,6 @@ class LocationRepository(
         return getGpsLocation(background)
     }
 
-    /**
-     * Get the location of a specific ship by MMSI.
-     */
     private suspend fun getShipLocation(mmsi: Long): Pair<Double, Double>? {
         val ship = nearbyShipDao.getNearbyShip(mmsi)
         if (ship == null) {
@@ -130,6 +123,10 @@ class LocationRepository(
         val now = System.currentTimeMillis()
         val ageMillis = now - ship.lastUpdated.time
 
+        // Measured from our own last fetch, never from the ship's AIS timestamp: a moored ship
+        // reports every few minutes, so by that clock even a just-fetched position is stale.
+        // As each fetch writes to nearby_ships, which re-triggers the Nearby tab's location
+        // lookup, that would loop as fast as the API answers.
         if (shouldRefetchShip(ship.lastSeenTime.time, now)) {
             Log.d(
                 TAG,
@@ -151,9 +148,6 @@ class LocationRepository(
         return Pair(ship.latitude, ship.longitude)
     }
 
-    /**
-     * Fetch fresh ship location from API and return coordinates.
-     */
     private suspend fun refreshAndGetShipLocation(mmsi: Long): Pair<Double, Double>? {
         Log.d(TAG, "Fetching fresh location for ship MMSI $mmsi from API")
 
@@ -180,18 +174,8 @@ class LocationRepository(
     }
 
     /**
-     * Resolve the device position, trusting satellite fixes only.
-     *
-     * The fused provider's accuracy field cannot tell a satellite fix from a Wi-Fi/cell one:
-     * network fixes have been observed labelled 100 m while kilometres off (no Wi-Fi in the
-     * archipelago, so they are cell-tower guesses), and once accepted they poisoned the cache.
-     *
-     * Order of preference:
-     * 1. Last GPS-provider fix from any app, if fresh
-     * 2. A fresh GPS-provider fix requested here
-     * 3. Cached satellite fix, while [preferCachedOverNetwork] holds
-     * 4. Fused/network fix as a last resort — never cached
-     * 5. Cached satellite fix past the preferred window, better than nothing
+     * The device's own position, from a satellite fix whenever a recent enough one can be had.
+     * Failing that, the result may be a network position kilometres off or an old satellite fix.
      */
     private suspend fun getGpsLocation(background: Boolean): Pair<Double, Double>? {
         if (!hasLocationPermission()) {
@@ -244,12 +228,17 @@ class LocationRepository(
             return use("CACHE", cached.latitude, cached.longitude)
         }
 
+        // Never cached, and tried only for want of a recent satellite fix: the fused provider's
+        // accuracy field cannot tell a satellite fix from a Wi-Fi/cell one. Network fixes have
+        // been observed labelled 100 m while kilometres off (no Wi-Fi in the archipelago, so they
+        // are cell-tower guesses), and a cached one would pass for a satellite fix.
         val network = getNetworkLocation(freshnessThreshold)
         if (network != null) {
             Log.w(TAG, "Falling back to non-satellite fix (not cached): ${describe(network)}")
             return use("NETWORK", network.latitude, network.longitude)
         }
 
+        // Too old to be preferred over a network fix, but better than nothing.
         if (cached != null) {
             return use("CACHE_STALE", cached.latitude, cached.longitude)
         }

@@ -46,8 +46,8 @@ class AlertService(
     }
 
     /**
-     * The only path that raises notifications. Runs on its own alarm chain, independent of
-     * port-call polling.
+     * Raises a notification for each ship that has come within the alert radius. No other path
+     * raises notifications.
      */
     suspend fun checkLocationBasedAlerts(): Result<Unit> = withContext(Dispatchers.IO) {
         return@withContext try {
@@ -218,18 +218,15 @@ class AlertService(
         return triggerLocationAlertWithPortCall(ship, nearestPortCall, distanceKm)
     }
 
-    /**
-     * With no port call to dedupe against, repeat alerts are held off by
-     * [PROXIMITY_REALERT_GRACE_MS] since the ship was last seen in radius. Ship name and
-     * destination come from the entity, already populated by the fetch that found it.
-     * @return whether the user has been alerted of this ship, now or within the grace period
-     */
+    /** @return whether the user has been alerted of this ship, now or within the grace period */
     private suspend fun handleShipWithoutPortCall(
         ship: NearbyShip,
         distanceKm: Double
     ): Boolean {
         Log.d(TAG, "Processing alert for ship ${ship.mmsi} without port call context")
 
+        // With no port call to dedupe against, repeats are held off by the time since the ship was
+        // last seen in radius.
         val previousTracking = proximityTrackingDao.getTracking(ship.mmsi)
 
         if (previousTracking != null) {

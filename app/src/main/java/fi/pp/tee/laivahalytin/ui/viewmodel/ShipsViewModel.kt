@@ -223,7 +223,6 @@ class ShipsViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 if (isBlocked) {
-                    // Block the ship - resolve the name by the same identity used to match.
                     // MMSI 0 is ambiguous (many ships share it), so fall back to IMO there.
                     val namePortCall = if (mmsi > 0) {
                         portCallDao.getPortCallsByMmsi(mmsi).firstOrNull()
@@ -240,14 +239,14 @@ class ShipsViewModel(application: Application) : AndroidViewModel(application) {
                         blockedAt = java.util.Date(),
                         imo = imo.takeIf { it > 0 }
                     )
-                    // Surrogate-id table no longer dedups by MMSI on insert; clear any
-                    // existing block for the same identity first to avoid duplicates.
+                    // The table is keyed by a surrogate id, so inserting does not replace an
+                    // existing block for the same identity.
                     blockedShipDao.removeBlockedShipByMmsiOrImo(mmsi, imo)
                     blockedShipDao.insertBlockedShip(blockedShip)
                     Log.d("ShipsViewModel", "Blocked ship: mmsi=$mmsi imo=$imo")
                 } else {
-                    // Unblock the ship by MMSI or IMO, since it may have been blocked
-                    // under a different MMSI namespace (e.g. the live AIS MMSI).
+                    // The ship may have been blocked under a different MMSI namespace (e.g. the
+                    // live AIS MMSI), so MMSI alone might not find the block.
                     blockedShipDao.removeBlockedShipByMmsiOrImo(mmsi, imo)
                     Log.d("ShipsViewModel", "Unblocked ship: mmsi=$mmsi imo=$imo")
                 }

@@ -66,7 +66,7 @@ class PortRepository(
                 val apiPorts = responseBody?.ssnLocations?.features ?: emptyList()
                 Log.d(TAG, "Successfully parsed ${apiPorts.size} ports from API response")
 
-                // Get existing ports to preserve selection state
+                // insertPorts replaces whole rows, so the user's selections have to be carried over.
                 val existingPorts = portDao.getAllPortsList()
                 val existingPortsMap = existingPorts.associateBy { it.portId }
 
@@ -96,9 +96,9 @@ class PortRepository(
     }
 
     /**
-     * Throttled refresh of port calls for all selected ports. Respects a 30-minute gap between
-     * fetches unless [force]=true (alarms pass force=true; user-triggered refreshes pass false).
-     * The gap starts only once every port has been fetched, so a failure can be retried at once.
+     * Refreshes the port calls of all selected ports. Unless [force] is set, does nothing and
+     * succeeds when the last refresh is less than 30 minutes old. Only a refresh that fetched
+     * every port counts as one, so a failure can be retried at once.
      */
     suspend fun refreshPortCalls(force: Boolean = false): Result<Unit> = withContext(Dispatchers.IO) {
         refreshMutex.withLock {
@@ -127,9 +127,8 @@ class PortRepository(
     }
 
     /**
-     * Refresh port calls for a single newly-tracked port, bypassing the global throttle.
-     * The throttle key tracks "last full refresh"; a freshly-selected port has no cached data
-     * regardless, so it must fetch immediately. Does not advance the global timestamp.
+     * Fetches the port calls of a newly selected port, however recent the last full refresh is.
+     * Does nothing if the port is not selected.
      */
     suspend fun refreshPortCallsForPort(portId: String): Result<Unit> = withContext(Dispatchers.IO) {
         refreshMutex.withLock {
@@ -139,6 +138,7 @@ class PortRepository(
             _isFetchingPortCalls.value = true
             try {
                 fetchAndStorePortCalls(listOf(portId))
+                // KEY_PORT_CALLS tracks full refreshes, so fetching one port must not advance it.
                 Result.success(Unit)
             } catch (e: Exception) {
                 Log.e(TAG, "Error in refreshPortCallsForPort($portId): ${e.message}", e)
@@ -185,13 +185,12 @@ class PortRepository(
         }
     }
 
-    /**
-     * @throws IOException if either query fails: half of a port's calls must not pass for all
-     * of them, or the other half would be deleted from the database.
-     */
+    /** @throws IOException if either query fails */
     private suspend fun fetchAllPortCalls(portId: String): List<ApiPortCall> {
         val (fromTime, toTime) = getTimeRange()
 
+        // Half of a port's calls must not pass for all of them, or storing them would delete the
+        // other half from the database.
         val etaPortCalls =
             portCallsOrThrow("ETA", apiService.getPortCallsByEta(portId, fromTime, toTime))
         val etdPortCalls =

@@ -49,12 +49,10 @@ class ShipRepository(
         result
     }
 
-    /**
-     * The 30-minute lookback the AIS location endpoint is queried with, as (from, to) epoch
-     * milliseconds. Wide enough to catch a ship whose last position report is a few minutes old.
-     */
+    /** The time range to query the AIS location endpoint with, as (from, to) epoch milliseconds. */
     private fun getRecentTimeRange(): Pair<Long, Long> {
         val now = java.time.Instant.now()
+        // Wide enough to catch a ship whose last position report is a few minutes old.
         val fromTime = now.minusSeconds(30 * 60)
         return Pair(fromTime.toEpochMilli(), now.toEpochMilli())
     }
@@ -89,7 +87,6 @@ class ShipRepository(
                     "Successfully parsed ${shipFeatures.size} ship locations by area from API response"
                 )
 
-                // Get selected ship MMSI to exclude it from speed filtering
                 val selectedShipMmsi = appSettingsDao.getSelectedShipMmsi()
                 if (selectedShipMmsi != null) {
                     Log.d(
@@ -125,9 +122,7 @@ class ShipRepository(
 
                 nearbyShipDao.insertNearbyShips(ships)
 
-                // Drop ships that are no longer in the response (moved out of radius,
-                // stopped, etc.) so the table reflects the latest fetch. Preserve the
-                // selected ship if any — it doubles as a location reference.
+                // A ship missing from the response has left the radius or stopped.
                 val keepMmsis = keepMmsisAfterFetch(ships, selectedShipMmsi)
                 if (keepMmsis.isNotEmpty()) {
                     nearbyShipDao.removeShipsNotInList(keepMmsis)
@@ -266,7 +261,7 @@ class ShipRepository(
             // The DAO orders by estimatedTime DESC, so the first named hit is the most recent.
             val portCall = portCalls.firstOrNull { it.shipName.isNotBlank() }
             if (portCall != null) {
-                // Port calls carry no destination; the caller falls back to the AIS metadata.
+                // Port calls carry no destination.
                 ShipMeta(portCall.shipName, null, portCall.imoLloyds.takeIf { it > 0 })
             } else {
                 null
@@ -317,14 +312,13 @@ class ShipRepository(
             return nowMs - last >= THROTTLE_MS
         }
 
-        // MMSIs to retain in nearby_ships after a successful area fetch:
-        // the freshly returned set, plus the user-selected ship if any so that a
-        // ship used as the location reference isn't pruned when it leaves the radius.
+        /** The MMSIs to keep after an area fetch: those of [freshShips] plus any [selectedMmsi]. */
         fun keepMmsisAfterFetch(
             freshShips: List<NearbyShip>,
             selectedMmsi: Long?
         ): List<Long> {
             val keep = freshShips.map { it.mmsi }.toMutableList()
+            // The selected ship serves as the location reference even outside the radius.
             if (selectedMmsi != null && !keep.contains(selectedMmsi)) {
                 keep.add(selectedMmsi)
             }

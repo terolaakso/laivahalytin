@@ -128,18 +128,19 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * Background location is a separate permission from Android 10 on, and the system only
-     * grants it once foreground location is already held — hence the nesting, and the
-     * explanation dialog before the request, since the user must pick "Salli aina" in Settings.
+     * Asks for background location if foreground location is granted but background is not. Does
+     * nothing before Android 10, where background location is not a separate permission.
      */
     private fun checkBackgroundLocationPermission() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            // The system only grants background location once foreground location is held.
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
                 == PackageManager.PERMISSION_GRANTED
             ) {
                 if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION)
                     != PackageManager.PERMISSION_GRANTED
                 ) {
+                    // Explained before the request, since the user must pick "Salli aina" in Settings.
                     showBackgroundLocationExplanation()
                 }
             }
@@ -193,7 +194,6 @@ class MainActivity : AppCompatActivity() {
         return hasLocation && hasNotifications
     }
 
-    /** Entry point for [SettingsFragment], which has no permission launcher of its own. */
     fun requestBackgroundLocationIfNeeded() {
         checkBackgroundLocationPermission()
     }

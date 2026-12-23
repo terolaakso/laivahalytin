@@ -9,9 +9,9 @@ import android.util.Log
 import java.util.Calendar
 
 /**
- * One-shot exact alarms, re-armed by [AlertCheckReceiver] after each firing. Port calls and
- * nearby ships are scheduled under separate request codes so either chain can be cancelled
- * without disturbing the other.
+ * Schedules the alarms that wake [AlertCheckReceiver] to poll port calls and nearby ships. Each
+ * alarm fires only once, so the receiver has to re-arm it. Either chain can be scheduled and
+ * cancelled without disturbing the other.
  */
 class AlarmManagerScheduler(private val context: Context) {
 
@@ -41,7 +41,6 @@ class AlarmManagerScheduler(private val context: Context) {
         }.timeInMillis
 
         try {
-            // setExactAndAllowWhileIdle bypasses doze mode and app standby
             alarmManager.setExactAndAllowWhileIdle(
                 AlarmManager.RTC_WAKEUP,
                 nextCheckTime,
@@ -79,7 +78,6 @@ class AlarmManagerScheduler(private val context: Context) {
         }.timeInMillis
 
         try {
-            // setExactAndAllowWhileIdle bypasses doze mode and app standby
             alarmManager.setExactAndAllowWhileIdle(
                 AlarmManager.RTC_WAKEUP,
                 nextCheckTime,

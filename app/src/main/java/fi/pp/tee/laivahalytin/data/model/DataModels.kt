@@ -41,7 +41,8 @@ data class AppSettings(
 
 /**
  * Ships from the most recent AIS area fetch. Pruned to that fetch's results on every refresh,
- * so a row's presence means "in radius now", not "seen at some point".
+ * so a row's presence means "in radius now", not "seen at some point". Only the ship selected as
+ * the location reference is kept regardless.
  */
 @Entity(
     tableName = "nearby_ships",
@@ -86,8 +87,8 @@ data class PortCall(
     val eventType: String, // "arrival", "departure" or "proximity"
     val estimatedTime: Date?,
     val actualTime: Date?,
-    val prevPort: String? = null, // Previous port ID for arriving ships
-    val nextPort: String? = null  // Next port ID for departing ships
+    val prevPort: String? = null,
+    val nextPort: String? = null
 )
 
 @Entity(
@@ -109,11 +110,7 @@ data class AlertHistory(
     val estimatedTimeWhenAlerted: Date?
 )
 
-/**
- * A row in the Ships tab. [alertTime] is the display-only offset applied to the event time by
- * ShipsViewModel — it labels and sorts the row and never triggers a notification.
- * The prev/next port fields are populated per event type: prev for arrivals, next for departures.
- */
+/** A row in the Ships tab. */
 data class AlertDisplayItem(
     val id: String,
     val mmsi: Long,
@@ -123,6 +120,8 @@ data class AlertDisplayItem(
     val portName: String,
     val portCountry: String? = null,
     val eventType: String, // "arrival" or "departure"
+    // The event time shifted by the port's offset. Labels and sorts the row; never triggers a
+    // notification.
     val alertTime: Date?,
     val estimatedEventTime: Date?,
     val actualEventTime: Date?,
@@ -136,10 +135,6 @@ data class AlertDisplayItem(
     val isNextAlert: Boolean = false // The soonest future alert at the moment the list was emitted
 )
 
-/**
- * A block is keyed by a surrogate id, not by MMSI: port calls report mmsi 0 for IMO-only ships,
- * so several distinct ships share that value and each still needs its own row.
- */
 @Entity(
     tableName = "blocked_ships",
     indices = [
@@ -148,6 +143,8 @@ data class AlertDisplayItem(
     ]
 )
 data class BlockedShip(
+    // Not keyed by MMSI: port calls report mmsi 0 for IMO-only ships, so several distinct ships
+    // share that value and each still needs its own row.
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val mmsi: Long,
     val shipName: String,
@@ -155,10 +152,7 @@ data class BlockedShip(
     val imo: Long? = null
 )
 
-/**
- * A row in the Nearby tab. The port-call fields are null for ships with no matching port call;
- * [destination] is the raw AIS string those rows fall back to.
- */
+/** A row in the Nearby tab. The port-call fields are null for ships with no matching port call. */
 data class NearbyShipItem(
     val mmsi: Long,
     val imo: Long = 0,
@@ -176,5 +170,5 @@ data class NearbyShipItem(
     val prevPortCountry: String? = null,
     val nextPortName: String? = null,
     val nextPortCountry: String? = null,
-    val destination: String? = null
+    val destination: String? = null // From AIS; shown when there is no matching port call
 )

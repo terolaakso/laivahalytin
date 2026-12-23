@@ -113,7 +113,6 @@ class NearbyShipsAdapter(
         private fun formatPortDisplay(item: NearbyShipItem): String {
             return when (item.eventType) {
                 "arrival" -> {
-                    // For arriving ships: "Previous Port (Country) - Current Port"
                     if (item.prevPortName != null) {
                         val prevPortWithCountry = if (item.prevPortCountry != null && 
                             item.prevPortCountry != item.currentPortCountry) {
@@ -127,7 +126,6 @@ class NearbyShipsAdapter(
                     }
                 }
                 "departure" -> {
-                    // For departing ships: "Current Port - Next Port (Country)"
                     if (item.nextPortName != null) {
                         val nextPortWithCountry = if (item.nextPortCountry != null && 
                             item.nextPortCountry != item.currentPortCountry) {

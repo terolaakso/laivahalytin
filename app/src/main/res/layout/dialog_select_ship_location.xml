@@ -7,7 +7,6 @@
     android:orientation="vertical"
     android:padding="24dp">
 
-    <!-- Dialog title -->
     <TextView
         android:id="@+id/textViewDialogTitle"
         android:layout_width="match_parent"
@@ -17,7 +16,6 @@
         android:textStyle="bold"
         android:layout_marginBottom="16dp" />
 
-    <!-- Ship information card -->
     <com.google.android.material.card.MaterialCardView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -31,7 +29,6 @@
             android:orientation="vertical"
             android:padding="16dp">
 
-            <!-- Ship name -->
             <TextView
                 android:id="@+id/textViewShipNameDialog"
                 android:layout_width="match_parent"
@@ -41,7 +38,6 @@
                 android:layout_marginBottom="8dp"
                 tools:text="M/S Silja Line" />
 
-            <!-- Ship MMSI -->
             <TextView
                 android:id="@+id/textViewMmsiDialog"
                 android:layout_width="match_parent"
@@ -51,7 +47,6 @@
                 android:layout_marginBottom="8dp"
                 tools:text="MMSI: 230123456" />
 
-            <!-- Ship distance -->
             <TextView
                 android:id="@+id/textViewDistanceDialog"
                 android:layout_width="match_parent"
@@ -60,7 +55,6 @@
                 android:layout_marginBottom="4dp"
                 tools:text="Distance: 2.3 km" />
 
-            <!-- Ship port info -->
             <TextView
                 android:id="@+id/textViewPortInfoDialog"
                 android:layout_width="match_parent"
@@ -75,7 +69,6 @@
 
     </com.google.android.material.card.MaterialCardView>
 
-    <!-- Description text -->
     <TextView
         android:id="@+id/textViewDescription"
         android:layout_width="match_parent"
@@ -85,14 +78,12 @@
         android:layout_marginBottom="24dp"
         android:textColor="?attr/colorOnSurfaceVariant" />
 
-    <!-- Button container -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="end">
 
-        <!-- Cancel button -->
         <com.google.android.material.button.MaterialButton
             android:id="@+id/buttonCancel"
             android:layout_width="wrap_content"
@@ -101,7 +92,6 @@
             android:layout_marginEnd="8dp"
             style="?attr/borderlessButtonStyle" />
 
-        <!-- Confirm button -->
         <com.google.android.material.button.MaterialButton
             android:id="@+id/buttonConfirm"
             android:layout_width="wrap_content"

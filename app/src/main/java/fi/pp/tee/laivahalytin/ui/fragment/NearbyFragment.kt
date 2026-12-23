@@ -160,7 +160,6 @@ class NearbyFragment : Fragment() {
     private fun formatPortDisplay(ship: NearbyShipItem): String {
         return when (ship.eventType) {
             "arrival" -> {
-                // For arriving ships: "Previous Port (Country) - Current Port"
                 if (ship.prevPortName != null) {
                     val prevPortWithCountry = if (ship.prevPortCountry != null &&
                         ship.prevPortCountry != ship.currentPortCountry
@@ -175,7 +174,6 @@ class NearbyFragment : Fragment() {
                 }
             }
             "departure" -> {
-                // For departing ships: "Current Port - Next Port (Country)"
                 if (ship.nextPortName != null) {
                     val nextPortWithCountry = if (ship.nextPortCountry != null &&
                         ship.nextPortCountry != ship.currentPortCountry

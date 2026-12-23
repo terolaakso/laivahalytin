@@ -42,8 +42,8 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
     private val _isRefreshing = MutableLiveData<Boolean>()
     val isRefreshing: LiveData<Boolean> = _isRefreshing
 
-    // True while the display path is resolving a location fix and there is nothing to show
-    // yet. Drives a loading indicator so a cold/slow GPS fix isn't a bare empty tab.
+    // True while the display path is resolving a location fix. Drives a loading indicator so a
+    // cold/slow GPS fix isn't a bare empty tab or a list with unexplained old distances.
     private val _isLocating = MutableLiveData<Boolean>()
     val isLocating: LiveData<Boolean> = _isLocating
 
@@ -59,11 +59,10 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun setupLiveDataObservation() {
-        // Observe nearby ships from database and transform them to display items
         _nearbyShips.addSource(nearbyShipDao.getAllNearbyShips()) { combineSources() }
         _nearbyShips.addSource(blockedShipDao.getAllBlockedShips()) { combineSources() }
 
-        // Observe AppSettings to detect when ship location is disabled or selected ship changes
+        // The settings decide which position the distances are measured from.
         _nearbyShips.addSource(appSettingsDao.getAppSettingsLive()) { settings ->
             _selectedShipMmsi.value = settings?.selectedShipMmsi
             combineSources()
@@ -186,15 +185,12 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
         blockedImoSet: Set<Long>,
         pendingNameFixes: MutableList<Pair<Long, String>>
     ): NearbyShipItem {
-        // Get the nearest port call for this ship (single DB query)
         val nearestPortCall =
             PortCallUtils.findNearestPortCallToCurrentTime(ship.mmsi, ship.imo ?: 0L, portCallDao)
 
-        // Try to get a better ship name if current name is empty
         val displayName = when {
             ship.name.isNotBlank() -> ship.name
             else -> {
-                // Use ship name from the nearest port call if available
                 val portCallName = nearestPortCall?.shipName?.takeIf { it.isNotBlank() }
                 if (portCallName != null) {
                     // Persisted by the caller once the list is up; see pendingNameFixes.
@@ -206,10 +202,9 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
 
-        // Get port call information using the already found nearest port call
         val portCallInfo = getShipPortCallInfo(nearestPortCall)
 
-        // Try to map destination to a port name
+        // The AIS destination may be a LOCODE, which is what the ports are keyed by.
         val destination = ship.destination?.let {
             val port = database.portDao().getPort(it)
             port?.name ?: it
@@ -245,7 +240,6 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
     private fun refreshFromApi(force: Boolean) {
         viewModelScope.launch {
             // Cheap throttle check first — avoid slow GPS work if cache is still fresh.
-            // Forced refreshes (fab tap, snackbar retry) bypass the throttle entirely.
             if (!force && !shipRepository.shouldRefreshNearbyShips()) {
                 Log.d("NearbyViewModel", "Nearby-ships refresh skipped — within throttle window")
                 return@launch
@@ -255,13 +249,11 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
             try {
                 _errorMessage.value = null
 
-                // Get app settings to check radius
                 val settings = appSettingsDao.getAppSettings()
                 val radiusKm = settings?.alertDistanceKm ?: 10.0
 
                 Log.d("NearbyViewModel", "Resolving current location (GPS or selected ship)")
 
-                // Get current location with fresh API fetch for ship-based location
                 val currentLocation = locationRepository.getCurrentLocation(background = false)
                 if (currentLocation == null) {
                     _errorMessage.value = "Sijaintia ei voitu määrittää"
@@ -307,7 +299,6 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             try {
                 if (isBlocked) {
-                    // Block the ship
                     val shipName = nearbyShipDao.getNearbyShip(mmsi)?.name ?: "Alus $mmsi"
                     val blockedShip = BlockedShip(
                         mmsi = mmsi,
@@ -315,14 +306,14 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
                         blockedAt = java.util.Date(),
                         imo = imo.takeIf { it > 0 }
                     )
-                    // Surrogate-id table no longer dedups by MMSI on insert; clear any
-                    // existing block for the same identity first to avoid duplicates.
+                    // The table is keyed by a surrogate id, so inserting does not replace an
+                    // existing block for the same identity.
                     blockedShipDao.removeBlockedShipByMmsiOrImo(mmsi, imo)
                     blockedShipDao.insertBlockedShip(blockedShip)
                     Log.d("NearbyViewModel", "Blocked ship: mmsi=$mmsi imo=$imo")
                 } else {
-                    // Unblock the ship by MMSI or IMO, since it may have been blocked
-                    // under a different MMSI namespace (e.g. a stale port-call MMSI).
+                    // The ship may have been blocked under a different MMSI namespace (e.g. a
+                    // stale port-call MMSI), so MMSI alone might not find the block.
                     blockedShipDao.removeBlockedShipByMmsiOrImo(mmsi, imo)
                     Log.d("NearbyViewModel", "Unblocked ship: mmsi=$mmsi imo=$imo")
                 }
@@ -336,7 +327,6 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
     private suspend fun getShipPortCallInfo(portCall: PortCall?): ShipPortCallInfo? {
         return try {
             if (portCall != null) {
-                // Get port information
                 val portDao = database.portDao()
                 val currentPort = portDao.getPort(portCall.portId)
                 val prevPort = portCall.prevPort?.let { portDao.getPort(it) }
@@ -361,7 +351,6 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    // Data class to hold port call info for a ship
     private data class ShipPortCallInfo(
         val portCallId: String,
         val currentPortName: String?,
@@ -382,10 +371,7 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    /**
-     * Select a ship to use as the current location for distance-based alerts
-     * Automatically enables the useShipAsLocation feature
-     */
+    /** Makes the ship's position stand in for the device's own, turning that mode on if needed. */
     fun selectShipAsLocation(ship: NearbyShipItem) {
         viewModelScope.launch {
             try {
@@ -396,7 +382,6 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
                     "NearbyViewModel",
                     "Selected ship ${ship.mmsi} (${ship.name}) as location and enabled feature"
                 )
-                // UI will update automatically when combineSources is triggered
             } catch (e: Exception) {
                 Log.e("NearbyViewModel", "Error selecting ship as location", e)
                 _errorMessage.value = "Virhe laivan valinnassa: ${e.message}"
@@ -404,9 +389,6 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    /**
-     * Clear the selected ship (revert to GPS location)
-     */
     fun clearSelectedShip() {
         viewModelScope.launch {
             try {
@@ -420,9 +402,6 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    /**
-     * Load the selected ship MMSI from database on ViewModel initialization
-     */
     private fun loadSelectedShipMmsi() {
         viewModelScope.launch {
             try {
@@ -437,8 +416,8 @@ class NearbyViewModel(application: Application) : AndroidViewModel(application) 
 
     companion object {
         /**
-         * Distance of each ship from [reference], nearest first. Pure, so the same rows can be
-         * re-rendered against a better position without redoing any database work.
+         * The given ships nearest first, with their distances measured from [reference]. Any
+         * distance they already carry is ignored.
          */
         fun sortedByDistanceFrom(
             items: List<NearbyShipItem>,

@@ -100,12 +100,10 @@ class SettingsFragment : Fragment() {
         isUpdatingUI = false
     }
 
-    /**
-     * What is typed takes effect only in [commitAlertDistance], so while the user is in the
-     * field an update to some other setting must not overwrite it.
-     */
     private fun showAlertDistance(distanceKm: Double) {
         val field = binding.editTextAlertDistance
+        // What is typed takes effect only in commitAlertDistance, so while the user is in the field
+        // an update to some other setting must not overwrite it.
         val isBeingEdited = isDistanceShown && field.hasFocus()
         if (!isBeingEdited && field.text.toString().toDoubleOrNull() != distanceKm) {
             field.setText(distanceKm.toString())
@@ -155,6 +153,8 @@ class SettingsFragment : Fragment() {
         }
 
         binding.editTextAlertDistance.apply {
+            // Typing only validates. Saving per keystroke would put half-typed values into force,
+            // and emptying the field would leave its last digit there.
             addTextChangedListener(createDistanceWatcher())
             setOnFocusChangeListener { _, hasFocus -> if (!hasFocus) commitAlertDistance() }
             setOnEditorActionListener { _, _, _ ->
@@ -189,9 +189,8 @@ class SettingsFragment : Fragment() {
     }
 
     /**
-     * Saves the distance once the user is done with the field. Saving per keystroke would put
-     * half-typed values into force, and emptying the field would leave its last digit there.
-     * An emptied field returns to the distance in force.
+     * Saves the distance as typed. An emptied field returns to the distance in force; an invalid
+     * distance is not saved.
      */
     private fun commitAlertDistance() {
         val currentDistance = viewModel.currentSettings.value?.alertDistanceKm ?: return

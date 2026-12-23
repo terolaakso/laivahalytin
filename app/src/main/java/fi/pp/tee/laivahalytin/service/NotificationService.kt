@@ -35,8 +35,9 @@ class NotificationService(
     }
 
     /**
-     * The system drops notifications silently when the permission is missing or the user has
-     * turned off the app's notifications or the alert channel.
+     * Whether a posted alert would be shown. The system drops notifications silently when the
+     * permission is missing or the user has turned off the app's notifications or the alert
+     * channel.
      */
     private fun canPostAlerts(): Boolean =
         notificationManager.areNotificationsEnabled() &&

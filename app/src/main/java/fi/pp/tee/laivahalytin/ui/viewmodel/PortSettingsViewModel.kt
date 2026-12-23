@@ -62,7 +62,6 @@ class PortSettingsViewModel(application: Application) : AndroidViewModel(applica
                 _currentSettings.value?.let { portSettingsDao.deletePortSettings(it) }
                 portCallDao.deletePortCallsForPort(currentPortId)
                 alertHistoryDao.deleteAlertsForPort(currentPortId)
-                // Reset UI to defaults (not persisted)
                 _currentSettings.value = PortSettings(portId = currentPortId)
                 _isMonitoring.value = false
             }

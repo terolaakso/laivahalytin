@@ -84,11 +84,12 @@ interface NearbyShipDao {
     suspend fun updateNearbyShip(ship: NearbyShip)
 
     /**
-     * Fill in a name the AIS feed didn't carry, touching nothing else. A whole-entity update
-     * would write back the position from whenever the row was read, undoing any fresher fix a
-     * poll stored meanwhile. The blank guard also keeps this a no-op — and so free of any
-     * invalidation — once a name is present.
+     * Fill in a name the AIS feed didn't carry, touching nothing else. Does nothing once a name
+     * is present.
      */
+    // Not a whole-entity update: that would write back the position from whenever the row was
+    // read, undoing any fresher fix a poll stored meanwhile. The blank guard keeps repeated calls
+    // from invalidating the queries observing the table.
     @Query("UPDATE nearby_ships SET name = :name WHERE mmsi = :mmsi AND TRIM(name) = ''")
     suspend fun setShipNameIfBlank(mmsi: Long, name: String)
 
@@ -129,8 +130,8 @@ interface PortCallDao {
     suspend fun deletePortCallsForPort(portId: String)
 
     /**
-     * Swap the stored calls of [portIds] for [portCalls]. One transaction, so neither the Ships
-     * tab nor an alert check running at the same time sees the ports without their calls.
+     * Swap the stored calls of [portIds] for [portCalls]. Atomic: neither the Ships tab nor an
+     * alert check running at the same time sees the ports without their calls.
      */
     @Transaction
     suspend fun replacePortCalls(portIds: List<String>, portCalls: List<PortCall>) {
@@ -190,9 +191,9 @@ interface BlockedShipDao {
      * Remove a block by MMSI (when [mmsi] > 0) or by IMO (when [imo] > 0). Mirrors
      * [ShipMatching.isBlocked] so a ship blocked under one identity namespace (e.g. a stale
      * port-call MMSI) can be unblocked from a row keyed by the other (e.g. the live AIS MMSI).
-     * The `mmsi > 0` guard is essential: `mmsi = 0` is shared by many IMO-only ships, so an
-     * unguarded `mmsi = 0` match would wipe every such block at once. `<= 0` never matches.
      */
+    // The `mmsi > 0` guard is essential: `mmsi = 0` is shared by many IMO-only ships, so an
+    // unguarded match would wipe every such block at once.
     @Query("DELETE FROM blocked_ships WHERE (:mmsi > 0 AND mmsi = :mmsi) OR (:imo > 0 AND imo = :imo)")
     suspend fun removeBlockedShipByMmsiOrImo(mmsi: Long, imo: Long)
 }

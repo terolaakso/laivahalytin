@@ -173,7 +173,8 @@ class LaivahalytinApplication : Application() {
     }
 
     /**
-     * Kickstart on app launch: refresh port-call data and run a proximity-alert pass.
+     * Refreshes the port calls and runs an alert check without waiting for the alarms. Returns at
+     * once; the work continues in the background.
      */
     fun checkAlertsImmediately() {
         CoroutineScope(Dispatchers.IO).launch {
@@ -187,9 +188,7 @@ class LaivahalytinApplication : Application() {
         }
     }
 
-    /**
-     * Refresh port calls for a single port (called when user starts tracking a new port).
-     */
+    /** Returns at once; the port calls are fetched in the background. */
     fun refreshPortCallsForPort(portCode: String) {
         CoroutineScope(Dispatchers.IO).launch {
             try {

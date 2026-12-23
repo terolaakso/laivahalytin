@@ -31,7 +31,7 @@ object ShipMatching {
      * A ship is blocked if its MMSI (> 0) is blocked, or its IMO (> 0) is blocked.
      * Works across the AIS / port-call namespaces where MMSI may be 0 or stale.
      * Both `mmsi <= 0` and `imo <= 0` mean "no identity in that namespace" and never
-     * match — otherwise a single mmsi-0 (or imo-0) ship would collapse all of them.
+     * match.
      */
     fun isBlocked(
         mmsi: Long,
@@ -39,5 +39,6 @@ object ShipMatching {
         blockedMmsis: Set<Long>,
         blockedImos: Set<Long>
     ): Boolean =
+        // Without the > 0 guards, blocking a single mmsi-0 (or imo-0) ship would block all of them.
         (mmsi > 0 && blockedMmsis.contains(mmsi)) || (imo > 0 && blockedImos.contains(imo))
 }

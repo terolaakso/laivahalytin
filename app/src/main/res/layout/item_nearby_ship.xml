@@ -13,7 +13,6 @@
         android:layout_height="wrap_content"
         android:padding="16dp">
 
-        <!-- Selection indicator badge (top-left corner) -->
         <ImageView
             android:id="@+id/imageViewSelectedIndicator"
             android:layout_width="24dp"
