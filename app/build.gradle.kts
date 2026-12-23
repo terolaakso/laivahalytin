@@ -48,7 +48,6 @@ dependencies {
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
-    implementation(libs.androidx.work.runtime.ktx)
     
     // Networking
     implementation(libs.retrofit)
@@ -59,8 +58,7 @@ dependencies {
     // UI Components
     implementation(libs.androidx.recyclerview)
     implementation(libs.androidx.viewpager2)
-    implementation(libs.androidx.navigation.fragment.ktx)
-    implementation(libs.androidx.navigation.ui.ktx)
+    implementation(libs.androidx.fragment)
     implementation(libs.androidx.swiperefreshlayout)
     
     // Location
