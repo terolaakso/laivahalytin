@@ -51,6 +51,8 @@ App uses `AlarmManager` (not WorkManager) for exact alert timing. Flow:
 
 Each alarm is one-shot, so [AlertCheckReceiver](app/src/main/java/fi/pp/tee/laivahalytin/service/AlertCheckReceiver.kt) re-arms the chain **before** running the poll — the work can outlive the receiver's `goAsync()` window, and an alarm set afterwards would be lost with the process. Keep that ordering; the alarm is cancelled again only in the branch that deliberately stops the cycle (notifications disabled).
 
+A reboot wipes all pending alarms, so the same receiver also handles `BOOT_COMPLETED` and restarts both chains.
+
 ### Location System
 
 `LocationRepository` centralizes GPS vs ship-based location. `getCurrentLocation(background)` returns coordinates from either GPS or a user-selected ship's AIS position (with 15-min staleness threshold and automatic refresh). Both `AlertService` (background = true) and `NearbyViewModel` consume this.

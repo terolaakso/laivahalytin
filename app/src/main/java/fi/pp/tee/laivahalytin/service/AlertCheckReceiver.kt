@@ -13,6 +13,9 @@ import kotlinx.coroutines.launch
  * Runs one poll per alarm firing and re-arms the alarm that woke it. The action carried by the
  * intent selects which of the two chains — port calls or nearby ships — this firing belongs to,
  * so the other one's schedule is left untouched.
+ *
+ * Also receives BOOT_COMPLETED, since a reboot wipes all pending alarms: both chains are started
+ * again, unless alerts are switched off.
  */
 class AlertCheckReceiver : BroadcastReceiver() {
 
@@ -65,6 +68,9 @@ class AlertCheckReceiver : BroadcastReceiver() {
                             Log.w(TAG, "Nearby ships polling failed: ${result.exceptionOrNull()?.message}")
                         }
                     }
+                    // Boot: the first poll is run by LaivahalytinApplication.onCreate, which the
+                    // broadcast triggers by starting the process. Polling here too could race it
+                    // into duplicate notifications.
                     else -> {
                         Log.d(TAG, "No specific action, both checks rescheduled")
                     }
