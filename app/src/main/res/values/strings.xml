@@ -73,4 +73,7 @@
     <string name="location_source_title">Sijainnin lähde</string>
     <string name="select_ship_instruction">Valitse laiva Läheisten laivat -välilehdeltä pitkällä painalluksella.</string>
     <string name="use_ship_location_description">Valitun laivan sijaintia käytetään etäisyyspohjaisissa hälytyksissa GPS-sijainnin sijaan. Tämä mahdollistaa hälytysten vastaanottamisen muista laivoista, kun olet tietyn laivan aluksella.</string>
+
+    <!-- About -->
+    <string name="data_source_attribution">Liikennetietojen lähde: Fintraffic / digitraffic.fi, lisenssi CC 4.0 BY: https://creativecommons.org/licenses/by/4.0/deed.fi</string>
 </resources>
