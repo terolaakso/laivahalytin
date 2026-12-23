@@ -5,7 +5,7 @@ plugins {
 
 android {
     namespace = "fi.pp.tee.laivahalytin"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "fi.pp.tee.laivahalytin"

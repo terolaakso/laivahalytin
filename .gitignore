@@ -37,3 +37,4 @@ app/debug/
 
 # Log files
 *.log
+.vscode/
