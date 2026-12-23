@@ -105,23 +105,14 @@ class ShipRepository(
                     }.map { feature ->
                             val now = Date()
                             val mmsi = feature.properties.mmsi
-
-                            // Port calls first: already local, and free compared to a per-ship
-                            // metadata request for every hit in the radius.
-                            val meta = getShipMetadataFromPortCalls(mmsi)
-                                ?: fetchShipMetadataFromApi(mmsi)
-                                ?: ShipMeta("", null, null)
-
                             val existingShip = nearbyShipDao.getNearbyShip(mmsi)
+                            val meta = resolveShipMetadata(mmsi, existingShip)
 
                             NearbyShip(
                                 mmsi = mmsi,
                                 name = meta.name,
                                 destination = meta.destination,
-                                // IMO is a permanent identifier; never drop a known one just
-                                // because a later metadata lookup transiently failed, or the
-                                // IMO-block suppression for this ship would silently lapse.
-                                imo = meta.imo ?: existingShip?.imo,
+                                imo = meta.imo,
                                 latitude = feature.geometry.coordinates[1],
                                 longitude = feature.geometry.coordinates[0],
                                 lastUpdated = Date(
@@ -198,21 +189,14 @@ class ShipRepository(
                 val targetShip = shipFeatures.find { it.properties.mmsi == mmsi && it.geometry.coordinates.size >= 2 }
                 if (targetShip != null) {
                     val now = Date()
-
-                    val meta = getShipMetadataFromPortCalls(mmsi)
-                        ?: fetchShipMetadataFromApi(mmsi)
-                        ?: ShipMeta("", null, null)
-
                     val existingShip = nearbyShipDao.getNearbyShip(mmsi)
+                    val meta = resolveShipMetadata(mmsi, existingShip)
 
                     val ship = NearbyShip(
                         mmsi = mmsi,
                         name = meta.name,
                         destination = meta.destination,
-                        // IMO is a permanent identifier; never drop a known one just
-                        // because a later metadata lookup transiently failed, or the
-                        // IMO-block suppression for this ship would silently lapse.
-                        imo = meta.imo ?: existingShip?.imo,
+                        imo = meta.imo,
                         latitude = targetShip.geometry.coordinates[1],
                         longitude = targetShip.geometry.coordinates[0],
                         lastUpdated = Date(
@@ -259,6 +243,22 @@ class ShipRepository(
     }
 
     private data class ShipMeta(val name: String, val destination: String?, val imo: Long?)
+
+    /**
+     * Name, destination and IMO for a ship being stored. Lookups fail now and then, so what
+     * [existingShip] already has is kept when there is no answer.
+     */
+    private suspend fun resolveShipMetadata(mmsi: Long, existingShip: NearbyShip?): ShipMeta {
+        // Port calls first: already local, and free compared to a per-ship metadata request
+        // for every hit in the radius.
+        val meta = getShipMetadataFromPortCalls(mmsi)
+            ?: fetchShipMetadataFromApi(mmsi)
+            ?: ShipMeta(existingShip?.name.orEmpty(), existingShip?.destination, null)
+
+        // IMO is a permanent identifier; never drop a known one even when the answer lacks it,
+        // or the IMO-block suppression for this ship would silently lapse.
+        return meta.copy(imo = meta.imo ?: existingShip?.imo)
+    }
 
     private suspend fun getShipMetadataFromPortCalls(mmsi: Long): ShipMeta? {
         return try {
