@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import fi.pp.tee.laivahalytin.LaivahalytinApplication
+import fi.pp.tee.laivahalytin.data.model.AppSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -42,8 +43,11 @@ class AlertCheckReceiver : BroadcastReceiver() {
 
                 val app = context.applicationContext as LaivahalytinApplication
 
-                val appSettings = app.database.appSettingsDao().getAppSettings()
-                if (appSettings?.notificationsEnabled != true) {
+                // The row may not exist yet: leaving the stopped state (first launch) delivers
+                // BOOT_COMPLETED while LaivahalytinApplication is still creating it. Fall back
+                // to the defaults, or the alarms it schedules could be cancelled here.
+                val appSettings = app.database.appSettingsDao().getAppSettings() ?: AppSettings()
+                if (!appSettings.notificationsEnabled) {
                     Log.d(TAG, "Notifications disabled in settings, stopping alarm cycle")
                     cancelNext(scheduler, action)
                     return@launch

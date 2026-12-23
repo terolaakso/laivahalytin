@@ -104,50 +104,48 @@ class LaivahalytinApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
-        initializeAppSettings()
-        scheduleAlarmManagerAlerts()
-        checkAlertsImmediately()
-    }
-
-    private fun initializeAppSettings() {
         CoroutineScope(Dispatchers.IO).launch {
-            try {
-                val appSettingsDao = database.appSettingsDao()
-                var settings = appSettingsDao.getAppSettings()
-                if (settings == null) {
-                    settings = AppSettings()
-                    appSettingsDao.insertAppSettings(settings)
-                    Log.d("LaivahalytinApp", "Default app settings created")
-                } else {
-                    Log.d("LaivahalytinApp", "App settings already exist")
-                }
-            } catch (e: Exception) {
-                Log.e("LaivahalytinApp", "Error initializing app settings", e)
-            }
+            // Strictly in this order: on first launch the settings row does not exist yet, and
+            // a missing row reads as "notifications disabled", so no alarm would be scheduled.
+            initializeAppSettings()
+            scheduleAlarmManagerAlerts()
+            checkAlertsImmediately()
         }
     }
 
-    private fun scheduleAlarmManagerAlerts() {
-        CoroutineScope(Dispatchers.IO).launch {
-            try {
-                val appSettings = database.appSettingsDao().getAppSettings()
-                if (appSettings?.notificationsEnabled == true) {
-                    Log.d(
-                        "LaivahalytinApp",
-                        "Notifications enabled, scheduling AlarmManager-based alerts"
-                    )
-                    val scheduler = AlarmManagerScheduler(this@LaivahalytinApplication)
-                    scheduler.scheduleNextAlertCheck()
-                } else {
-                    Log.d("LaivahalytinApp", "Notifications disabled, not scheduling alarms")
-                }
-            } catch (e: Exception) {
-                Log.e(
-                    "LaivahalytinApp",
-                    "Error checking notifications setting for alarm scheduling",
-                    e
-                )
+    private suspend fun initializeAppSettings() {
+        try {
+            val appSettingsDao = database.appSettingsDao()
+            if (appSettingsDao.getAppSettings() == null) {
+                appSettingsDao.insertAppSettings(AppSettings())
+                Log.d("LaivahalytinApp", "Default app settings created")
+            } else {
+                Log.d("LaivahalytinApp", "App settings already exist")
             }
+        } catch (e: Exception) {
+            Log.e("LaivahalytinApp", "Error initializing app settings", e)
+        }
+    }
+
+    private suspend fun scheduleAlarmManagerAlerts() {
+        try {
+            val appSettings = database.appSettingsDao().getAppSettings()
+            if (appSettings?.notificationsEnabled == true) {
+                Log.d(
+                    "LaivahalytinApp",
+                    "Notifications enabled, scheduling AlarmManager-based alerts"
+                )
+                val scheduler = AlarmManagerScheduler(this)
+                scheduler.scheduleNextAlertCheck()
+            } else {
+                Log.d("LaivahalytinApp", "Notifications disabled, not scheduling alarms")
+            }
+        } catch (e: Exception) {
+            Log.e(
+                "LaivahalytinApp",
+                "Error checking notifications setting for alarm scheduling",
+                e
+            )
         }
     }
 
