@@ -6,6 +6,7 @@ import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 import fi.pp.tee.laivahalytin.data.model.AlertHistory
 import fi.pp.tee.laivahalytin.data.model.AppSettings
@@ -126,6 +127,16 @@ interface PortCallDao {
 
     @Query("DELETE FROM port_calls WHERE portId = :portId")
     suspend fun deletePortCallsForPort(portId: String)
+
+    /**
+     * Swap the stored calls of [portIds] for [portCalls]. One transaction, so neither the Ships
+     * tab nor an alert check running at the same time sees the ports without their calls.
+     */
+    @Transaction
+    suspend fun replacePortCalls(portIds: List<String>, portCalls: List<PortCall>) {
+        portIds.forEach { deletePortCallsForPort(it) }
+        insertPortCalls(portCalls)
+    }
 }
 
 @Dao

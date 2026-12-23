@@ -9,7 +9,9 @@ import fi.pp.tee.laivahalytin.data.model.PortCall
 import fi.pp.tee.laivahalytin.data.storage.FetchTimestamps
 import fi.pp.tee.laivahalytin.network.DigitrafficApiService
 import fi.pp.tee.laivahalytin.network.model.ApiPortCall
+import fi.pp.tee.laivahalytin.network.model.ApiPortCallResponse
 import fi.pp.tee.laivahalytin.network.model.SsnLocationFeature
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -17,6 +19,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import retrofit2.Response
+import java.io.IOException
 import java.time.Instant
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -94,6 +98,7 @@ class PortRepository(
     /**
      * Throttled refresh of port calls for all selected ports. Respects a 30-minute gap between
      * fetches unless [force]=true (alarms pass force=true; user-triggered refreshes pass false).
+     * The gap starts only once every port has been fetched, so a failure can be retried at once.
      */
     suspend fun refreshPortCalls(force: Boolean = false): Result<Unit> = withContext(Dispatchers.IO) {
         refreshMutex.withLock {
@@ -137,6 +142,9 @@ class PortRepository(
                 Result.success(Unit)
             } catch (e: Exception) {
                 Log.e(TAG, "Error in refreshPortCallsForPort($portId): ${e.message}", e)
+                // The port has no data at all, so don't let the gap started by an earlier full
+                // refresh keep the next one from picking it up.
+                fetchTimestamps.setLastFetchMs(FetchTimestamps.KEY_PORT_CALLS, 0L)
                 Result.failure(e)
             } finally {
                 _isFetchingPortCalls.value = false
@@ -144,75 +152,68 @@ class PortRepository(
         }
     }
 
+    /**
+     * Stores the calls of every port that could be fetched and leaves the others' stored calls
+     * as they were.
+     * @throws IOException if any port failed
+     */
     private suspend fun fetchAndStorePortCalls(portIds: List<String>) {
-        val allPortCallEntities = mutableListOf<PortCall>()
-        val processedPorts = mutableSetOf<String>()
+        val fetchedPortCalls = mutableMapOf<String, List<PortCall>>()
+        val failedPorts = mutableListOf<String>()
 
         for (portId in portIds) {
             try {
                 Log.d(TAG, "Processing port: $portId")
                 val apiPortCalls = fetchAllPortCalls(portId)
-                Log.d(TAG, "Fetched ${apiPortCalls.size} port calls for $portId")
-
-                val portCallEntities = convertApiPortCallsToEntities(apiPortCalls, portId)
-                allPortCallEntities.addAll(portCallEntities)
-                processedPorts.add(portId)
+                fetchedPortCalls[portId] = convertApiPortCallsToEntities(apiPortCalls, portId)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Error processing port $portId: ${e.message}", e)
+                failedPorts.add(portId)
             }
         }
 
-        if (allPortCallEntities.isNotEmpty()) {
-            try {
-                Log.d(
-                    TAG,
-                    "Performing batch database update for ${processedPorts.size} ports with ${allPortCallEntities.size} port calls"
-                )
-                for (portId in processedPorts) {
-                    portCallDao.deletePortCallsForPort(portId)
-                }
-                portCallDao.insertPortCalls(allPortCallEntities)
-                Log.d(TAG, "Completed batch database update")
-            } catch (e: Exception) {
-                Log.e(TAG, "Error in batch database update: ${e.message}", e)
-            }
+        if (fetchedPortCalls.isNotEmpty()) {
+            val portCalls = fetchedPortCalls.values.flatten()
+            portCallDao.replacePortCalls(fetchedPortCalls.keys.toList(), portCalls)
+            Log.d(TAG, "Stored ${portCalls.size} port calls for ${fetchedPortCalls.size} ports")
+        }
+
+        if (failedPorts.isNotEmpty()) {
+            throw IOException("Failed to fetch port calls for $failedPorts")
         }
     }
 
+    /**
+     * @throws IOException if either query fails: half of a port's calls must not pass for all
+     * of them, or the other half would be deleted from the database.
+     */
     private suspend fun fetchAllPortCalls(portId: String): List<ApiPortCall> {
         val (fromTime, toTime) = getTimeRange()
 
-        try {
-            val etaResponse = apiService.getPortCallsByEta(portId, fromTime, toTime)
-            val etdResponse = apiService.getPortCallsByEtd(portId, fromTime, toTime)
+        val etaPortCalls =
+            portCallsOrThrow("ETA", apiService.getPortCallsByEta(portId, fromTime, toTime))
+        val etdPortCalls =
+            portCallsOrThrow("ETD", apiService.getPortCallsByEtd(portId, fromTime, toTime))
 
-            val etaPortCalls = if (etaResponse.isSuccessful) {
-                etaResponse.body()?.portCalls ?: emptyList()
-            } else {
-                Log.w(TAG, "Failed to fetch ETA port calls for $portId: ${etaResponse.code()}")
-                emptyList()
-            }
-
-            val etdPortCalls = if (etdResponse.isSuccessful) {
-                etdResponse.body()?.portCalls ?: emptyList()
-            } else {
-                Log.w(TAG, "Failed to fetch ETD port calls for $portId: ${etdResponse.code()}")
-                emptyList()
-            }
-
-            val allPortCalls = (etaPortCalls + etdPortCalls).distinctBy {
-                "${it.mmsi}-${it.portCallId}"
-            }
-
-            Log.d(
-                TAG,
-                "Fetched ${etaPortCalls.size} ETA calls, ${etdPortCalls.size} ETD calls, ${allPortCalls.size} total unique calls for $portId"
-            )
-            return allPortCalls
-        } catch (e: Exception) {
-            Log.e(TAG, "Error fetching port calls for $portId", e)
-            return emptyList()
+        val allPortCalls = (etaPortCalls + etdPortCalls).distinctBy {
+            "${it.mmsi}-${it.portCallId}"
         }
+
+        Log.d(
+            TAG,
+            "Fetched ${etaPortCalls.size} ETA calls, ${etdPortCalls.size} ETD calls, ${allPortCalls.size} total unique calls for $portId"
+        )
+        return allPortCalls
+    }
+
+    private fun portCallsOrThrow(
+        query: String,
+        response: Response<ApiPortCallResponse>
+    ): List<ApiPortCall> {
+        if (!response.isSuccessful) throw IOException("$query query failed: HTTP ${response.code()}")
+        return response.body()?.portCalls ?: throw IOException("$query query returned no body")
     }
 
     private fun convertApiPortCallsToEntities(

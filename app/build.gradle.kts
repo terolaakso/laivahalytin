@@ -30,6 +30,10 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    testOptions {
+        // Lets unit tests run code that logs; android.util.Log throws in them otherwise
+        unitTests.isReturnDefaultValues = true
+    }
     buildFeatures {
         buildConfig = true
         dataBinding = true
