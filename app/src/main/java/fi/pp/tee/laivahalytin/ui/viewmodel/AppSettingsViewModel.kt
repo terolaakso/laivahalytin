@@ -57,9 +57,9 @@ class AppSettingsViewModel(application: Application) : AndroidViewModel(applicat
                     settings = AppSettings()
                     appSettingsDao.insertAppSettings(settings)
                 }
-                _currentSettings.value = settings!!
+                _currentSettings.value = settings
 
-                settings?.selectedShipMmsi?.let { mmsi ->
+                settings.selectedShipMmsi?.let { mmsi ->
                     loadSelectedShip(mmsi)
                 }
             } catch (e: Exception) {

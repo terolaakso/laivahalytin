@@ -1,6 +1,14 @@
 # Laivahälytin
 
-An Android app that notifies you when a ship comes near you. It also lists nearby ships and the arrivals and departures of the Finnish ports you choose. The user interface is in Finnish.
+Laivahälytin on Android-sovellus, joka ilmoittaa, kun laiva tulee lähellesi. Valitset itse, kuinka läheltä hälytetään, ja voit mykistää laivat, joista et halua ilmoituksia.
+
+Näet sovelluksesta myös lähistön laivat sekä valitsemiesi Suomen satamien saapuvat ja lähtevät alukset. Jos matkustat laivalla, voit käyttää hälytyksissä sen sijaintia puhelimen GPS:n sijaan.
+
+Tämä on harrastusprojekti. Älä käytä sovellusta navigointiin.
+
+<img src="docs/nearby.png" width="300" alt="Lähistöllä-välilehti: lähimmät laivat, niiden etäisyydet ja hälytyskellot">
+
+**In English:** An Android app that notifies you when a ship comes near you. It also lists nearby ships and the arrivals and departures of the Finnish ports you choose. The user interface is in Finnish.
 
 This is a hobby project, provided as is. Do not use it for navigation.
 
